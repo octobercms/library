@@ -78,6 +78,8 @@ class Bracket
      */
     protected function parseKey($key, $value, $string)
     {
+        $value = (string) $value;
+
         if (isset($this->options['encodeHtml']) && $this->options['encodeHtml']) {
             $value = htmlentities($value, ENT_QUOTES, 'UTF-8', false);
         }
