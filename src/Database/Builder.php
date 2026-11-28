@@ -208,18 +208,6 @@ class Builder extends BuilderModel
      */
     public function paginate($perPage = null, $columns = ['*'], $pageName = 'page', $page = null, $total = null)
     {
-        // Legacy signature support
-        // paginate($perPage, $page, $columns, $pageName)
-        if (!is_array($columns)) {
-            $_currentPage = $columns;
-            $_columns = $pageName;
-            $_pageName = $page;
-
-            $columns = is_array($_columns) ? $_columns : ['*'];
-            $pageName = $_pageName !== null ? $_pageName : 'page';
-            $page = is_array($_currentPage) ? null : $_currentPage;
-        }
-
         $page = $page ?: Paginator::resolveCurrentPage($pageName);
 
         $total = value($total) ?? $this->toBase()->getCountForPagination();
@@ -247,18 +235,6 @@ class Builder extends BuilderModel
      */
     public function simplePaginate($perPage = null, $columns = ['*'], $pageName = 'page', $page = null)
     {
-        // Legacy signature support
-        // paginate($perPage, $currentPage, $columns, $pageName)
-        if (!is_array($columns)) {
-            $_currentPage = $columns;
-            $_columns = $pageName;
-            $_pageName = $page;
-
-            $columns = is_array($_columns) ? $_columns : ['*'];
-            $pageName = $_pageName !== null ? $_pageName : 'page';
-            $page = is_array($_currentPage) ? null : $_currentPage;
-        }
-
         $page = $page ?: Paginator::resolveCurrentPage($pageName);
 
         $perPage = $perPage ?: $this->model->getPerPage();

@@ -1,7 +1,6 @@
 <?php namespace October\Rain\Database\Relations;
 
 use Site;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany as BelongsToManyBase;
 use Illuminate\Support\Arr;
 
 /**
@@ -58,22 +57,6 @@ trait DefinedConstraints
         // Pivot timestamps (belongsToMany, morphToMany, morphByMany)
         if (Arr::get($args, 'timestamps')) {
             $relation->withTimestamps();
-        }
-
-        // Count "helper" relation
-        // @deprecated use Laravel withCount() method instead
-        if (Arr::get($args, 'count')) {
-            if ($relation instanceof BelongsToManyBase) {
-                $relation->countMode = true;
-                $keyName = $relation->getQualifiedForeignPivotKeyName();
-            }
-            else {
-                $keyName = $relation->getForeignKeyName();
-            }
-
-            $countSql = $this->parent->getConnection()->raw('count(*) as count');
-
-            $relation->select($keyName, $countSql)->groupBy($keyName)->orderBy($keyName);
         }
 
         // Pivot site scope (dual-multisite: both parent and related models use multisite)
@@ -139,9 +122,7 @@ trait DefinedConstraints
         }
 
         // Sort order
-        // @deprecated count is deprecated
-        $hasCountArg = Arr::get($args, 'count') !== null;
-        if (($orderBy = Arr::get($args, 'order')) && !$hasCountArg) {
+        if ($orderBy = Arr::get($args, 'order')) {
             if (!is_array($orderBy)) {
                 $orderBy = [$orderBy];
             }

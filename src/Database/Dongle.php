@@ -16,11 +16,6 @@ class Dongle
     protected $driver;
 
     /**
-     * @var bool strictModeDisabled used to determine whether strict mode has been disabled
-     */
-    protected $strictModeDisabled;
-
-    /**
      * __construct
      */
     public function __construct($driver = 'mysql', $db = null)
@@ -273,50 +268,6 @@ class Dongle
         }
 
         return 'CAST('.$sql.' AS '.$asType.')';
-    }
-
-    /**
-     * convertTimestamps alters a table's TIMESTAMP field(s) to be nullable and converts existing values.
-     *
-     * This is needed to transition from older Laravel code that set DEFAULT 0, which is an
-     * invalid date in newer MySQL versions where NO_ZERO_DATE is included in strict mode.
-     *
-     * @param string        $table
-     * @param string|array  $columns Column name(s). Defaults to ['created_at', 'updated_at']
-     */
-    public function convertTimestamps($table, $columns = null)
-    {
-        if ($this->driver !== 'mysql') {
-            return;
-        }
-
-        if (!is_array($columns)) {
-            $columns = is_null($columns) ? ['created_at', 'updated_at'] : [$columns];
-        }
-
-        $prefixedTable = $this->getTablePrefix() . $table;
-
-        foreach ($columns as $column) {
-            $this->db->statement("ALTER TABLE {$prefixedTable} MODIFY `{$column}` TIMESTAMP NULL DEFAULT NULL");
-            $this->db->update("UPDATE {$prefixedTable} SET {$column} = null WHERE {$column} = 0");
-        }
-    }
-
-    /**
-     * disableStrictMode is used to disable strict mode during migration
-     */
-    public function disableStrictMode()
-    {
-        if ($this->driver !== 'mysql') {
-            return;
-        }
-
-        if ($this->strictModeDisabled || $this->db->getConfig('strict') === false) {
-            return;
-        }
-
-        $this->db->statement("SET @@SQL_MODE=''");
-        $this->strictModeDisabled = true;
     }
 
     /**

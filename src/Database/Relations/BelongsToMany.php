@@ -20,12 +20,6 @@ class BelongsToMany extends BelongsToManyBase
     use \October\Rain\Database\Concerns\HasNicerPagination;
 
     /**
-     * @var bool countMode sets this relation object is a 'count' helper
-     * @deprecated use Laravel withCount() method instead
-     */
-    public $countMode = false;
-
-    /**
      * __construct a new belongs to many relationship instance.
      *
      * @param  string  $table
@@ -397,18 +391,6 @@ class BelongsToMany extends BelongsToManyBase
      */
     public function paginate($perPage = null, $columns = ['*'], $pageName = 'page', $currentPage = null)
     {
-        // Legacy signature support
-        // paginate($perPage, $currentPage, $columns, $pageName)
-        if (!is_array($columns)) {
-            $_currentPage = $columns;
-            $_columns = $pageName;
-            $_pageName = $currentPage;
-
-            $columns = is_array($_columns) ? $_columns : ['*'];
-            $pageName = $_pageName !== null ? $_pageName : 'page';
-            $currentPage = is_array($_currentPage) ? null : $_currentPage;
-        }
-
         $this->query->addSelect($this->shouldSelect($columns));
 
         $paginator = $this->query->paginate($perPage, $columns, $pageName, $currentPage);
@@ -429,18 +411,6 @@ class BelongsToMany extends BelongsToManyBase
      */
     public function simplePaginate($perPage = null, $columns = ['*'], $pageName = 'page', $currentPage = null)
     {
-        // Legacy signature support
-        // paginate($perPage, $currentPage, $columns, $pageName)
-        if (!is_array($columns)) {
-            $_currentPage = $columns;
-            $_columns = $pageName;
-            $_pageName = $currentPage;
-
-            $columns = is_array($_columns) ? $_columns : ['*'];
-            $pageName = $_pageName !== null ? $_pageName : 'page';
-            $currentPage = is_array($_currentPage) ? null : $_currentPage;
-        }
-
         $this->query->addSelect($this->shouldSelect($columns));
 
         $paginator = $this->query->simplePaginate($perPage, $columns, $pageName, $currentPage);
@@ -549,40 +519,6 @@ class BelongsToMany extends BelongsToManyBase
         }
 
         return $value;
-    }
-
-    /**
-     * @deprecated use getQualifiedForeignPivotKeyName
-     */
-    public function getForeignKey()
-    {
-        return $this->table.'.'.$this->foreignPivotKey;
-    }
-
-    /**
-     * @deprecated use getQualifiedRelatedPivotKeyName
-     */
-    public function getOtherKey()
-    {
-        return $this->table.'.'.$this->relatedPivotKey;
-    }
-
-    /**
-     * shouldSelect gets the select columns for the relation query
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany
-     */
-    protected function shouldSelect(array $columns = ['*'])
-    {
-        // @deprecated remove this whole method when `countMode` is gone
-        if ($this->countMode) {
-            return $this->table.'.'.$this->foreignPivotKey.' as pivot_'.$this->foreignPivotKey;
-        }
-
-        if ($columns === ['*']) {
-            $columns = [$this->related->getTable().'.*'];
-        }
-
-        return array_merge($columns, $this->aliasedPivotColumns());
     }
 
     /**

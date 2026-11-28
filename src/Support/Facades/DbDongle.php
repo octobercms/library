@@ -13,8 +13,6 @@ use October\Rain\Support\Facade;
  * @method static string parseIfNull(string $sql)
  * @method static string parseBooleanExpression(string $sql)
  * @method static string cast(string $sql, string $asType = 'INTEGER')
- * @method static void convertTimestamps(string $table, string|array $columns = null)
- * @method static void disableStrictMode()
  * @method static string getDriver()
  * @method static string getTablePrefix()
  *

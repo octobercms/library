@@ -31,13 +31,7 @@ class Definitions
             throw new Exception(sprintf('No such definition set exists for "%s"', $type));
         }
 
-        // Support dual configuration
-        return (array) Config::get('media.'.$typeConfig,
-            // @deprecated
-            Config::get('cms.file_definitions.'.$typeConfig,
-                $this->$typeMethod()
-            )
-        );
+        return (array) Config::get('media.'.$typeConfig, $this->$typeMethod());
     }
 
     /**

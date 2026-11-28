@@ -213,14 +213,6 @@ class File extends Model
     }
 
     /**
-     * @deprecated see getUrlAttribute
-     */
-    public function getPathAttribute()
-    {
-        return $this->getPath();
-    }
-
-    /**
      * getExtensionAttribute helper attribute for getExtension
      * @return string
      */
@@ -297,23 +289,11 @@ class File extends Model
 
     /**
      * output the raw file contents
-     * @param string $disposition see the download method @deprecated
-     * @param bool $returnResponse Direct output will be removed soon, chain with ->send() @deprecated
      * @return Response
      */
-    public function output($disposition = 'inline', $returnResponse = true)
+    public function output()
     {
-        if ($disposition === 'attachment') {
-            return $this->download();
-        }
-
-        $response = Response::file($this->getLocalPath());
-
-        if ($returnResponse) {
-            return $response;
-        }
-
-        $response->send();
+        return Response::file($this->getLocalPath());
     }
 
     /**
@@ -329,11 +309,10 @@ class File extends Model
      *     'extension' => 'auto',
      *     'disposition' => 'inline',
      * ]
-     * @param bool $returnResponse Direct output will be removed soon, chain with ->send() @deprecated
      * @todo Refactor thumb to resources and recommend it be local, if remote, still use content grabber
-     * @return Response|void
+     * @return Response
      */
-    public function outputThumb($width, $height, $options = [], $returnResponse = true)
+    public function outputThumb($width, $height, $options = [])
     {
         $disposition = Arr::get($options, 'disposition', 'inline');
         $options = $this->getDefaultThumbOptions($options);
@@ -349,19 +328,13 @@ class File extends Model
 
         $contents = $this->getContents($thumbFile);
 
-        $response = Response::make($contents)->withHeaders([
+        return Response::make($contents)->withHeaders([
             'Content-type' => $this->getContentType(),
             'Content-Disposition' => $disposition . '; filename="' . basename($thumbFile) . '"',
             'Cache-Control' => 'private, no-store, no-cache, must-revalidate, pre-check=0, post-check=0, max-age=0',
             'Accept-Ranges' => 'bytes',
             'Content-Length' => mb_strlen($contents, '8bit'),
         ]);
-
-        if ($returnResponse) {
-            return $response;
-        }
-
-        $response->send();
     }
 
     //

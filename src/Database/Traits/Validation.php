@@ -251,22 +251,13 @@ trait Validation
 
     /**
      * makeValidator instantiates the validator used by the validation process, depending if the
-     * class is being used inside or outside of Laravel. Optional connection string to make
-     * the validator use a different database connection than the default connection.
+     * class is being used inside or outside of Laravel.
      * @return \Illuminate\Validation\Validator
      */
-    protected static function makeValidator($data, $rules, $customMessages, $attributeNames, $connection = null, $verifier = null)
+    protected static function makeValidator($data, $rules, $customMessages, $attributeNames, $verifier = null)
     {
-        // @deprecated make required arg (v4) desired signature below
-        // makeValidator($data, $rules, $customMessages, $attributeNames, $verifier)
-        //
         if ($verifier === null) {
             $verifier = App::make('validation.presence');
-        }
-
-        // @deprecated set via getValidationPresenceVerifier (v4)
-        if ($connection !== null) {
-            $verifier->setConnection($connection);
         }
 
         $validator = Validator::make($data, $rules, $customMessages, $attributeNames);
@@ -418,7 +409,6 @@ trait Validation
                 $rules,
                 $customMessages,
                 $attrNames,
-                $this->getConnectionName(),
                 $this->getValidationPresenceVerifier()
             );
 
