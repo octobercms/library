@@ -5,4 +5,4 @@
  *
  * @see \RainLab\User\Classes\AuthManager
  */
-class Auth extends October\Rain\Support\Facades\Auth {}
+class Auth extends Illuminate\Support\Facades\Auth {}

@@ -1,8 +1,8 @@
 <?php
 
-use October\Rain\Scaffold\GeneratorCommand;
+use October\Rain\Scaffold\GeneratorCommandBase;
 
-class ScaffoldBaseTestCommand extends GeneratorCommand
+class ScaffoldBaseTestCommand extends GeneratorCommandBase
 {
     public function __construct()
     {
@@ -11,6 +11,15 @@ class ScaffoldBaseTestCommand extends GeneratorCommand
     protected function prepareVars()
     {
         return [];
+    }
+
+    public function makeStubs()
+    {
+    }
+
+    protected function getNamespaceInput(): string
+    {
+        return 'Moe.Duff';
     }
 }
 
