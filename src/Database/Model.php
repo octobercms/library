@@ -65,7 +65,9 @@ class Model extends EloquentModel
 
         $this->initializeModelEvent();
 
-        $this->fill($attributes);
+        if ($attributes) {
+            $this->fill($attributes);
+        }
     }
 
     /**
@@ -152,10 +154,14 @@ class Model extends EloquentModel
          *     });
          *
          */
-        $this->fireEvent('model.newInstance', [$model]);
+        if (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) {
+            $this->fireEvent('model.newInstance', [$model]);
+        }
 
         // Fill last so the above event can modify fillable
-        $model->fill((array) $attributes);
+        if ($attributes) {
+            $model->fill((array) $attributes);
+        }
 
         return $model;
     }
@@ -169,7 +175,13 @@ class Model extends EloquentModel
     {
         $instance = $this->newInstance([], true);
 
-        if ($instance->fireModelEvent('fetching') === false) {
+        $hasEmitterEvents = !empty($instance->emitterEventCollection) || !empty($instance->emitterSingleEventCollection);
+
+        if ($hasEmitterEvents) {
+            $instance->fireEvent('model.beforeFetch');
+        }
+
+        if ($instance->beforeFetch() === false || $instance->fireModelEvent('fetching') === false) {
             return $instance;
         }
 
@@ -179,6 +191,12 @@ class Model extends EloquentModel
         if (method_exists($this, 'applyTranslatableBatch')) {
             $this->applyTranslatableBatch($instance);
         }
+
+        if ($hasEmitterEvents || !empty($instance->emitterEventCollection) || !empty($instance->emitterSingleEventCollection)) {
+            $instance->fireEvent('model.afterFetch');
+        }
+
+        $instance->afterFetch();
 
         $instance->fireModelEvent('fetched', false);
 

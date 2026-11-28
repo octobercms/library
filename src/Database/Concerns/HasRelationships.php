@@ -234,11 +234,19 @@ trait HasRelationships
      */
     public function getRelationType($name)
     {
-        foreach (static::$relationTypes as $type) {
-            if (isset($this->{$type}[$name])) {
-                return $type;
-            }
-        }
+        if (isset($this->hasOne[$name])) return 'hasOne';
+        if (isset($this->hasMany[$name])) return 'hasMany';
+        if (isset($this->belongsTo[$name])) return 'belongsTo';
+        if (isset($this->belongsToMany[$name])) return 'belongsToMany';
+        if (isset($this->morphTo[$name])) return 'morphTo';
+        if (isset($this->morphOne[$name])) return 'morphOne';
+        if (isset($this->morphMany[$name])) return 'morphMany';
+        if (isset($this->morphToMany[$name])) return 'morphToMany';
+        if (isset($this->morphedByMany[$name])) return 'morphedByMany';
+        if (isset($this->attachOne[$name])) return 'attachOne';
+        if (isset($this->attachMany[$name])) return 'attachMany';
+        if (isset($this->hasOneThrough[$name])) return 'hasOneThrough';
+        if (isset($this->hasManyThrough[$name])) return 'hasManyThrough';
 
         return null;
     }
