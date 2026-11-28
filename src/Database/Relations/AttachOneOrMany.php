@@ -470,36 +470,6 @@ trait AttachOneOrMany
     }
 
     /**
-     * @deprecated this method is removed in October CMS v4
-     */
-    public function makeValidationFile($value)
-    {
-        if ($value instanceof FileModel) {
-            $localPath = $value->getLocalPath();
-
-            // Exception handling for UploadedFile
-            if (file_exists($localPath)) {
-                return new UploadedFile(
-                    $localPath,
-                    $value->file_name,
-                    $value->content_type,
-                    null,
-                    true
-                );
-            }
-
-            // Fallback to string
-            $value = $localPath;
-        }
-
-        /*
-         * @todo `$value` might be a string, may not validate
-         */
-
-        return $value;
-    }
-
-    /**
      * ensureRelationIsEmpty ensures the relation is empty, either deleted or nulled.
      */
     protected function ensureRelationIsEmpty()
