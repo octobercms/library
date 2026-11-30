@@ -137,6 +137,58 @@ class NestedTreeRestoreTest extends TestCase
     }
 
     /**
+     * testRestoreKeepsUnrelatedNodeInTrash confirms a node trashed on its own stays in the trash after moving into the slot of the restored node
+     */
+    public function testRestoreKeepsUnrelatedNodeInTrash()
+    {
+        $this->makeTree([
+            [1, 'Parent', null, 1, 6],
+            [2, 'First Child', 1, 2, 3],
+            [3, 'Second Child', 1, 4, 5],
+            [4, 'Sibling', null, 7, 8],
+            [5, 'Next Sibling', null, 9, 10],
+            [6, 'Last Sibling', null, 11, 12],
+        ]);
+
+        TestModelNestedTreeRestore::find(1)->delete();
+        TestModelNestedTreeRestore::find(5)->delete();
+
+        TestModelNestedTreeRestore::withTrashed()->find(1)->restore();
+
+        $this->assertEquals([
+            [1, null, 1, 6],
+            [2, 1, 2, 3],
+            [3, 1, 4, 5],
+            [4, null, 7, 8],
+            [6, null, 9, 10],
+        ], $this->getTree());
+    }
+
+    /**
+     * testRestoreKeepsChildTrashedOnItsOwn confirms a child trashed before its parent stays in the trash when the parent is restored
+     */
+    public function testRestoreKeepsChildTrashedOnItsOwn()
+    {
+        $this->makeTree([
+            [1, 'Parent', null, 1, 6],
+            [2, 'First Child', 1, 2, 3],
+            [3, 'Second Child', 1, 4, 5],
+            [4, 'Sibling', null, 7, 8],
+        ]);
+
+        TestModelNestedTreeRestore::find(3)->delete();
+        TestModelNestedTreeRestore::find(1)->delete();
+
+        TestModelNestedTreeRestore::withTrashed()->find(1)->restore();
+
+        $this->assertEquals([
+            [1, null, 1, 4],
+            [2, 1, 2, 3],
+            [4, null, 5, 6],
+        ], $this->getTree());
+    }
+
+    /**
      * testForceDeleteFromTrashKeepsLiveNodes confirms a trashed node only takes its trashed descendants, since its slot closed when it was trashed
      */
     public function testForceDeleteFromTrashKeepsLiveNodes()
