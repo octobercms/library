@@ -709,6 +709,11 @@ trait Multisite
 
         $otherModel->multisiteRestoredForSite = true;
 
+        // Skip validation, the same as when propagating a save to the other sites
+        if (property_exists($otherModel, 'validationForced')) {
+            $otherModel->validationForced = true;
+        }
+
         Site::withContext($siteId, function() use ($otherModel) {
             $otherModel->restore();
         });

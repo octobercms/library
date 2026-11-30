@@ -197,6 +197,17 @@ trait NestedTree
         }
 
         $this->getConnection()->transaction(function () {
+            // A trashed node closed its slot when it was trashed, so only its trashed descendants are left
+            if ($this->isNestedTreeTrashed()) {
+                if (!$this->isSoftDelete()) {
+                    $this->forceDeleteTrashedDescendants();
+                }
+
+                if ($this->hasTakenSlotEdges()) {
+                    return;
+                }
+            }
+
             $this->reload();
 
             $leftCol = $this->getLeftColumnName();
@@ -282,7 +293,19 @@ trait NestedTree
             return false;
         }
 
-        $hasTakenEdges = $this->newNestedTreeQuery()
+        return !$this->hasTakenSlotEdges();
+    }
+
+    /**
+     * hasTakenSlotEdges returns true if another node sits on the left or right edge of the current node.
+     */
+    protected function hasTakenSlotEdges(): bool
+    {
+        $leftCol = $this->getLeftColumnName();
+        $rightCol = $this->getRightColumnName();
+        $edges = [$this->getLeft(), $this->getRight()];
+
+        return $this->newNestedTreeQuery()
             ->where(function ($query) use ($leftCol, $rightCol, $edges) {
                 $query
                     ->whereIn($leftCol, $edges)
@@ -291,8 +314,45 @@ trait NestedTree
             })
             ->exists()
         ;
+    }
 
-        return !$hasTakenEdges;
+    /**
+     * isNestedTreeTrashed returns true if the current node is in the trash.
+     */
+    protected function isNestedTreeTrashed(): bool
+    {
+        return $this->isClassInstanceOf(\October\Contracts\Database\SoftDeleteInterface::class) && $this->trashed();
+    }
+
+    /**
+     * forceDeleteTrashedDescendants removes the trashed descendants of the current node, found by
+     * their parent since their edges are out of date.
+     */
+    protected function forceDeleteTrashedDescendants(): void
+    {
+        $keyName = $this->getKeyName();
+        $parentIds = [$this->getKey()];
+        $descendantIds = [];
+
+        while ($parentIds) {
+            $parentIds = $this->newNestedTreeQuery()
+                ->onlyTrashed()
+                ->whereIn($this->getParentColumnName(), $parentIds)
+                ->whereNotIn($keyName, $descendantIds)
+                ->pluck($keyName)
+                ->all()
+            ;
+
+            $descendantIds = array_merge($descendantIds, $parentIds);
+        }
+
+        if ($descendantIds) {
+            $this->newNestedTreeQuery()
+                ->withTrashed()
+                ->whereIn($keyName, $descendantIds)
+                ->forceDelete()
+            ;
+        }
     }
 
     /**

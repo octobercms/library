@@ -56,6 +56,7 @@ class MultisiteDeleteTest extends TestCase
         TestModelMultisiteDelete::flushEventListeners();
         TestModelMultisiteSoftDelete::flushEventListeners();
         TestModelMultisiteSoftDeleteUnlinked::flushEventListeners();
+        TestModelMultisiteSoftDeleteValidated::flushEventListeners();
         TestModelMultisiteDelete::$deleted = [];
         TestModelMultisiteSoftDelete::$deleted = [];
         TestModelMultisiteSoftDelete::$restored = [];
@@ -63,6 +64,7 @@ class MultisiteDeleteTest extends TestCase
         // The restore events are registered once at boot, so the flush above removes them
         TestModelMultisiteSoftDelete::bootSoftDelete();
         TestModelMultisiteSoftDeleteUnlinked::bootSoftDelete();
+        TestModelMultisiteSoftDeleteValidated::bootSoftDelete();
 
         $capsule->schema()->dropIfExists('test_multisite_delete');
         $capsule->schema()->create('test_multisite_delete', function ($table) {
@@ -195,6 +197,50 @@ class MultisiteDeleteTest extends TestCase
     }
 
     /**
+     * testRestoreSkipsValidationInOtherSites confirms the records of the other sites are restored without validation, as propagation saves them
+     */
+    public function testRestoreSkipsValidationInOtherSites()
+    {
+        $this->bindValidator();
+
+        $root = $this->makeRecords(TestModelMultisiteSoftDeleteValidated::class);
+
+        $root->delete();
+
+        self::$capsule->getConnection()->table('test_multisite_delete')
+            ->where('site_id', 2)
+            ->update(['name' => null]);
+
+        $root->restore();
+
+        $this->assertEquals(3, $this->countRows(false));
+        $this->assertEquals([[2, 2], [3, 3], [1, 1]], TestModelMultisiteSoftDelete::$restored);
+    }
+
+    /**
+     * testRestoreValidatesTheRecord confirms the record being restored is still validated
+     */
+    public function testRestoreValidatesTheRecord()
+    {
+        $this->bindValidator();
+
+        $root = $this->makeRecords(TestModelMultisiteSoftDeleteValidated::class);
+
+        $root->delete();
+        $root->name = null;
+
+        try {
+            $root->restore();
+            $this->fail('The restore must fail validation.');
+        }
+        catch (\October\Rain\Database\ModelException $exception) {
+            $this->assertTrue($exception->getErrors()->has('name'));
+        }
+
+        $this->assertEquals(0, $this->countRows(false));
+    }
+
+    /**
      * testSyncedRelationIsNotShared confirms a synced relation is deleted with its record while a shared relation waits for the last one
      */
     public function testSyncedRelationIsNotShared()
@@ -230,6 +276,20 @@ class MultisiteDeleteTest extends TestCase
         }
 
         return $root;
+    }
+
+    /**
+     * bindValidator wires the services the Validation trait resolves through its facades
+     */
+    protected function bindValidator(): void
+    {
+        $app = Illuminate\Support\Facades\Facade::getFacadeApplication();
+        $translator = new Illuminate\Translation\Translator(new Illuminate\Translation\ArrayLoader, 'en');
+
+        $app->instance('translator', $translator);
+        $app->instance('validator', new Illuminate\Validation\Factory($translator, $app));
+        $app->instance('validation.presence', new Illuminate\Validation\DatabasePresenceVerifier(self::$capsule->getDatabaseManager()));
+        $app->instance('request', Illuminate\Http\Request::create('/'));
     }
 
     /**
@@ -386,6 +446,16 @@ class TestModelMultisiteSoftDelete extends \October\Rain\Database\Model
     {
         static::$restored[] = [(int) $this->site_id, (int) Site::getSiteIdFromContext()];
     }
+}
+
+/**
+ * TestModelMultisiteSoftDeleteValidated example class
+ */
+class TestModelMultisiteSoftDeleteValidated extends TestModelMultisiteSoftDelete
+{
+    use \October\Rain\Database\Traits\Validation;
+
+    public $rules = ['name' => 'required'];
 }
 
 /**
