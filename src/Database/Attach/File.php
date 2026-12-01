@@ -473,6 +473,9 @@ class File extends Model
         if (empty($fileName)) {
             $fileName = $this->disk_name;
         }
+        else {
+            $fileName = basename($fileName);
+        }
 
         return $this->getStorageDirectory() . $this->getPartitionDirectory() . $fileName;
     }
