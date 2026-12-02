@@ -411,7 +411,7 @@ class BelongsToMany extends BelongsToManyBase
 
         $this->query->addSelect($this->shouldSelect($columns));
 
-        $paginator = $this->query->paginate($perPage, $currentPage, $columns);
+        $paginator = $this->query->paginate($perPage, $columns, $pageName, $currentPage);
 
         $this->hydratePivotRelation($paginator->items());
 
@@ -443,7 +443,7 @@ class BelongsToMany extends BelongsToManyBase
 
         $this->query->addSelect($this->shouldSelect($columns));
 
-        $paginator = $this->query->simplePaginate($perPage, $currentPage, $columns);
+        $paginator = $this->query->simplePaginate($perPage, $columns, $pageName, $currentPage);
 
         $this->hydratePivotRelation($paginator->items());
 
@@ -606,7 +606,7 @@ class BelongsToMany extends BelongsToManyBase
     }
 
     /**
-     * performJoin will join the pivot table opportunistically instead of mandatorily
+     * performLeftJoin will join the pivot table opportunistically instead of mandatorily
      * to support deferred bindings that exist in another table.
      *
      * This method is based on `performJoin` method logic except it uses a left join.
@@ -644,7 +644,9 @@ class BelongsToMany extends BelongsToManyBase
             $this->parent->getRelationSortOrderColumn($this->relationName)
         );
 
-        $orderDefinitions = $query->getQuery()->orders;
+        // The query may be an Eloquent builder or a base query builder (deferred bindings)
+        $baseQuery = $query instanceof \Illuminate\Database\Eloquent\Builder ? $query->getQuery() : $query;
+        $orderDefinitions = $baseQuery->orders;
 
         if (!is_array($orderDefinitions)) {
             return;
@@ -666,10 +668,16 @@ class BelongsToMany extends BelongsToManyBase
         $tempOrderColumns = 'october_reserved_sort_order';
         $combinedOrderColumn = "ifnull(deferred_bindings.sort_order, {$sortColumn}) as {$tempOrderColumns}";
         $this->performDeferredLeftJoin($query, $sessionKey);
-        $this->addSelect(DbDongle::raw($combinedOrderColumn));
+
+        // Select on the query being built, keeping the related columns when none are set yet
+        if (!$baseQuery->columns) {
+            $baseQuery->select($this->related->getTable().'.*');
+        }
+
+        $baseQuery->addSelect(DbDongle::raw($combinedOrderColumn));
 
         // Overwrite the sortable column with the combined one
-        $query->getQuery()->orders[$sortableIndex]['column'] = $tempOrderColumns;
+        $baseQuery->orders[$sortableIndex]['column'] = $tempOrderColumns;
     }
 
     /**

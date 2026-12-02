@@ -97,6 +97,11 @@ trait FormatsMessages
         $message = $this->replaceIndexPlaceholder($message, $attribute);
         $message = $this->replacePositionPlaceholder($message, $attribute);
 
+        // Available from Laravel 12.30
+        if (method_exists($this, 'replaceOrdinalPositionPlaceholder')) {
+            $message = $this->replaceOrdinalPositionPlaceholder($message, $attribute);
+        }
+
         if (isset($this->replacers[$lowerRule])) {
             return $this->callReplacer($message, $attribute, $lowerRule, $parameters, $this);
         }

@@ -55,13 +55,15 @@ class Translator extends TranslatorBase
 
             $locales = $fallback ? $this->localeArray($locale) : [$locale];
 
-            foreach ($locales as $locale) {
+            foreach ($locales as $languageLineLocale) {
                 if (!is_null($line = $this->getLine(
-                    $namespace, $group, $locale, $item, $replace
+                    $namespace, $group, $languageLineLocale, $item, $replace
                 ))) {
                     return $line;
                 }
             }
+
+            $key = $this->handleMissingTranslationKey($key, $replace, $locale, $fallback);
         }
 
         return $this->makeReplacements($line ?: $key, $replace);
@@ -100,7 +102,13 @@ class Translator extends TranslatorBase
             !str_starts_with($key, 'validation.attributes.')
         ) {
             $nativeKey = 'system::'.$key;
+
+            // A miss in the system namespace falls through to the app, so it is not a missing key
+            $handleMissingTranslationKeys = $this->handleMissingTranslationKeys;
+            $this->handleMissingTranslationKeys = false;
             $line = $this->get($nativeKey, $replace, $locale);
+            $this->handleMissingTranslationKeys = $handleMissingTranslationKeys;
+
             if ($line !== $nativeKey) {
                 return $line;
             }
@@ -144,6 +152,8 @@ class Translator extends TranslatorBase
      */
     protected function localeArray($locale)
     {
-        return array_filter([$locale ?: $this->locale, $this->fallback, static::CORE_LOCALE]);
+        $locales = array_filter([$locale ?: $this->locale, $this->fallback, static::CORE_LOCALE]);
+
+        return call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);
     }
 }

@@ -88,9 +88,10 @@ trait HasEvents
     {
         return array_merge(
             [
-                'creating', 'created', 'updating', 'updated',
+                'retrieved', 'creating', 'created', 'updating', 'updated',
                 'deleting', 'deleted', 'saving', 'saved', 'replicating',
-                'trashed', 'restoring', 'restored', 'fetching', 'fetched'
+                'trashed', 'restoring', 'restored', 'forceDeleting', 'forceDeleted',
+                'fetching', 'fetched'
             ],
             $this->observables
         );
@@ -385,7 +386,7 @@ trait HasEvents
     }
 
     /**
-     * beforeRelation is fired on the relation model instance after it is created
+     * afterRelation is fired on the relation model instance after it is created
      */
     protected function afterRelation($name, $model)
     {

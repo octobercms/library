@@ -92,18 +92,37 @@ trait SoftDelete
 
     /**
      * forceDelete on a soft deleted model.
+     * @return bool|null
      */
     public function forceDelete()
     {
+        if ($this->fireModelEvent('forceDeleting') === false) {
+            return false;
+        }
+
         $previous = $this->forceDeleting;
         $this->forceDeleting = true;
 
         try {
-            $this->delete();
+            $deleted = $this->delete();
         }
         finally {
             $this->forceDeleting = $previous;
         }
+
+        if ($deleted) {
+            $this->fireModelEvent('forceDeleted', false);
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * isSoftDeletable determines if the model is soft deletable.
+     */
+    public static function isSoftDeletable(): bool
+    {
+        return true;
     }
 
     /**
@@ -298,6 +317,26 @@ trait SoftDelete
     public static function restored($callback)
     {
         static::registerModelEvent('restored', $callback);
+    }
+
+    /**
+     * forceDeleting registers a forceDeleting model event with the dispatcher.
+     * @param  \Closure|string  $callback
+     * @return void
+     */
+    public static function forceDeleting($callback)
+    {
+        static::registerModelEvent('forceDeleting', $callback);
+    }
+
+    /**
+     * forceDeleted registers a forceDeleted model event with the dispatcher.
+     * @param  \Closure|string  $callback
+     * @return void
+     */
+    public static function forceDeleted($callback)
+    {
+        static::registerModelEvent('forceDeleted', $callback);
     }
 
     /**
