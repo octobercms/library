@@ -234,6 +234,11 @@ trait Multisite
             return true;
         }
 
+        // Site scoped joins keep their own records for each site
+        if (Arr::get($this->$type[$name], 'pivotSiteScope', false)) {
+            return true;
+        }
+
         // The current record counts for one so halt if we find more
         return !($this->newOtherSiteQuery()->count() > 1);
     }
@@ -460,7 +465,9 @@ trait Multisite
                 // the foreign key to point to the target parent
                 $newItem = $sourceItem->findOtherSiteModel($siteId);
                 $newItem->{$foreignKeyName} = $parentKey;
-                $newItem->save(['force' => true]);
+
+                // Saves the item and propagates its own relations
+                $sourceItem->propagateToSite($siteId, $newItem);
             }
         }
 
@@ -701,6 +708,11 @@ trait Multisite
         }
 
         $otherModel->multisiteRestoredForSite = true;
+
+        // Skip validation, the same as when propagating a save to the other sites
+        if (property_exists($otherModel, 'validationForced')) {
+            $otherModel->validationForced = true;
+        }
 
         Site::withContext($siteId, function() use ($otherModel) {
             $otherModel->restore();
