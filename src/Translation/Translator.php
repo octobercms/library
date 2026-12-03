@@ -45,7 +45,7 @@ class Translator extends TranslatorBase
 
         // Laravel notes that with JSON translations, there is no usage of a fallback language.
         // The key is the translation. Here we extend the technology to add fallback support.
-        if ($fallback && $line === null && $this->fallback !== null) {
+        if ($fallback && $line === null && $this->fallback !== null && $this->fallback !== $locale) {
             $this->load('*', '*', $this->fallback);
             $line = $this->loaded['*']['*'][$this->fallback][$key] ?? null;
         }
@@ -152,8 +152,14 @@ class Translator extends TranslatorBase
      */
     protected function localeArray($locale)
     {
-        $locales = array_filter([$locale ?: $this->locale, $this->fallback, static::CORE_LOCALE]);
+        $locales = array_values(array_unique(array_filter([
+            $locale ?: $this->locale,
+            $this->fallback,
+            static::CORE_LOCALE
+        ])));
 
-        return call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);
+        return $this->determineLocalesUsing
+            ? call_user_func($this->determineLocalesUsing, $locales)
+            : $locales;
     }
 }
