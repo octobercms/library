@@ -93,8 +93,15 @@ trait Emitter
             $this->emitterEventSorted[$event] = $this->emitterEventSortEvents($event);
         }
 
+        $callbacks = $this->emitterEventSorted[$event];
+
+        if (isset($this->emitterSingleEventCollection[$event])) {
+            unset($this->emitterSingleEventCollection[$event]);
+            unset($this->emitterEventSorted[$event]);
+        }
+
         $result = [];
-        foreach ($this->emitterEventSorted[$event] as $callback) {
+        foreach ($callbacks as $callback) {
             $response = $callback(...$params);
 
             if (!is_null($response) && $halt) {
@@ -108,11 +115,6 @@ trait Emitter
             if (!is_null($response)) {
                 $result[] = $response;
             }
-        }
-
-        if (isset($this->emitterSingleEventCollection[$event])) {
-            unset($this->emitterSingleEventCollection[$event]);
-            unset($this->emitterEventSorted[$event]);
         }
 
         return $halt ? null : $result;

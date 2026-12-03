@@ -63,4 +63,17 @@ class BracketTest extends TestCase
         $result = TextParser::parse($content, $vars, ['filters' => $filters]);
         $this->assertEquals('Bar BAR bar DogDOGdogCatCATcat', $result);
     }
+
+    public function testParseNullValueWithHtmlAndNewlineOptions()
+    {
+        $result = TextParser::parse('Hello {name}{missing}!', [
+            'name' => '<b>World</b>',
+            'missing' => null,
+        ], [
+            'encodeHtml' => true,
+            'newlineToBr' => true,
+        ]);
+
+        $this->assertEquals('Hello &lt;b&gt;World&lt;/b&gt;!', $result);
+    }
 }
