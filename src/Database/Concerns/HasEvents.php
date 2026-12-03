@@ -31,8 +31,6 @@ trait HasEvents
             'updated' => 'afterUpdate',
             'deleting' => 'beforeDelete',
             'deleted' => 'afterDelete',
-            'fetching' => 'beforeFetch',
-            'fetched' => 'afterFetch',
             'replicating' => 'beforeReplicate',
         ];
 
@@ -64,7 +62,9 @@ trait HasEvents
      */
     protected function initializeModelEvent()
     {
-        $this->fireEvent('model.afterInit');
+        if (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) {
+            $this->fireEvent('model.afterInit');
+        }
         $this->afterInit();
     }
 
