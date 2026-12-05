@@ -105,7 +105,7 @@ class JavascriptImporter implements FilterInterface
             }
 
             $scriptPath = realpath($this->scriptPath . '/' . $script);
-            if (!File::isFile($scriptPath)) {
+            if (!File::isFile($scriptPath) || strtolower(File::extension($scriptPath)) !== 'js') {
                 $errorMsg = sprintf("File '%s' not found. in %s", $script, $this->scriptFile);
                 if ($required) {
                     throw new RuntimeException($errorMsg);
