@@ -12,6 +12,10 @@ use Exception;
 trait HasAttributes
 {
     /**
+     * @var array mutatorMethodCache caches native get/set mutator existence per class and key
+     */
+    protected static $mutatorMethodCache = [];
+    /**
      * attributesToArray converts the model's attributes to an array.
      * @return array
      */
@@ -130,7 +134,9 @@ trait HasAttributes
          *     });
          *
          */
-        if (($attr = $this->fireEvent('model.beforeGetAttribute', [$key], true)) !== null) {
+        $hasEmitterEvents = !empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection);
+
+        if ($hasEmitterEvents && ($attr = $this->fireEvent('model.beforeGetAttribute', [$key], true)) !== null) {
             return $attr;
         }
 
@@ -138,27 +144,14 @@ trait HasAttributes
 
         // Return valid json (boolean, array) if valid, otherwise
         // jsonable fields will return a string for invalid data.
-        if ($this->isJsonable($key) && !empty($attr)) {
+        if ($this->jsonable && $this->isJsonable($key) && !empty($attr)) {
             $_attr = json_decode($attr, true);
             if (json_last_error() === JSON_ERROR_NONE) {
                 $attr = $_attr;
             }
         }
 
-        /**
-         * @event model.getAttribute
-         * Called after the model attribute is retrieved
-         *
-         * Example usage:
-         *
-         *     $model->bindEvent('model.getAttribute', function ((string) $key, $value) use (\October\Rain\Database\Model $model) {
-         *         if ($key === 'not-for-you-to-look-at') {
-         *             return "Totally not $value";
-         *         }
-         *     });
-         *
-         */
-        if (($_attr = $this->fireEvent('model.getAttribute', [$key, $attr], true)) !== null) {
+        if ($hasEmitterEvents && ($_attr = $this->fireEvent('model.getAttribute', [$key, $attr], true)) !== null) {
             return $_attr;
         }
 
@@ -172,6 +165,11 @@ trait HasAttributes
      */
     public function hasGetMutator($key)
     {
+        if (empty($this->extensionData['methods']) && empty($this->extensionData['dynamicMethods'])) {
+            return self::$mutatorMethodCache[static::class]['get'][$key]
+                ??= method_exists($this, 'get'.Str::studly($key).'Attribute');
+        }
+
         return $this->methodExists('get'.Str::studly($key).'Attribute');
     }
 
@@ -206,12 +204,14 @@ trait HasAttributes
          *     });
          *
          */
-        if (($_value = $this->fireEvent('model.beforeSetAttribute', [$key, $value], true)) !== null) {
+        $hasEmitterEvents = !empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection);
+
+        if ($hasEmitterEvents && ($_value = $this->fireEvent('model.beforeSetAttribute', [$key, $value], true)) !== null) {
             $value = $_value;
         }
 
         // Jsonable
-        if ($this->isJsonable($key) && (!empty($value) || is_array($value))) {
+        if ($this->jsonable && $this->isJsonable($key) && (!empty($value) || is_array($value))) {
             $value = json_encode($value, JSON_UNESCAPED_UNICODE);
         }
 
@@ -222,20 +222,9 @@ trait HasAttributes
 
         $result = parent::setAttribute($key, $value);
 
-        /**
-         * @event model.setAttribute
-         * Called after the model attribute is set
-         *
-         * Example usage:
-         *
-         *     $model->bindEvent('model.setAttribute', function ((string) $key, $value) use (\October\Rain\Database\Model $model) {
-         *         if ($key === 'do-not-touch') {
-         *             \Log::info("{$key} has been touched and set to {$value}!")
-         *         }
-         *     });
-         *
-         */
-        $this->fireEvent('model.setAttribute', [$key, $value]);
+        if ($hasEmitterEvents) {
+            $this->fireEvent('model.setAttribute', [$key, $value]);
+        }
 
         return $result;
     }
@@ -247,6 +236,11 @@ trait HasAttributes
      */
     public function hasSetMutator($key)
     {
+        if (empty($this->extensionData['methods']) && empty($this->extensionData['dynamicMethods'])) {
+            return self::$mutatorMethodCache[static::class]['set'][$key]
+                ??= method_exists($this, 'set'.Str::studly($key).'Attribute');
+        }
+
         return $this->methodExists('set'.Str::studly($key).'Attribute');
     }
 
