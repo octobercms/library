@@ -223,6 +223,10 @@ abstract class ModuleServiceProvider extends ServiceProviderBase implements Octo
      */
     protected function discoverConsoleCommands(string $module): void
     {
+        if (!$this->app->runningInConsole()) {
+            return;
+        }
+
         Artisan::starting(function ($artisan) use ($module) {
             $consolePath = base_path('modules/' . $module . '/console');
 

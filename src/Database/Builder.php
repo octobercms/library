@@ -30,13 +30,15 @@ class Builder extends BuilderModel
 
         $instance = $this->newModelInstance();
 
+        $preventLazy = count($items) > 1 && Model::preventsLazyLoading();
+
         // Same as the parent method, with the batch held by this prototype
-        return $instance->hydrateWithTranslatableBatch($items, function () use ($items, $instance) {
-            return $instance->newCollection(array_map(function ($item) use ($items, $instance) {
+        return $instance->hydrateWithTranslatableBatch($items, function () use ($items, $instance, $preventLazy) {
+            return $instance->newCollection(array_map(function ($item) use ($instance, $preventLazy) {
                 $model = $instance->newFromBuilder($item);
 
-                if (count($items) > 1) {
-                    $model->preventsLazyLoading = Model::preventsLazyLoading();
+                if ($preventLazy) {
+                    $model->preventsLazyLoading = true;
                 }
 
                 return $model;
