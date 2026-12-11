@@ -433,7 +433,10 @@ trait ExtendableTrait
 
         // Spin over each extension to find it
         foreach ($this->extensionData['extensions'] as $extensionObject) {
-            if (!property_exists($extensionObject, $name)) {
+            if (
+                !property_exists($extensionObject, $name) ||
+                !$this->extendableIsAccessible($extensionObject, $name)
+            ) {
                 continue;
             }
 
