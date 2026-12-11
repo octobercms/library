@@ -39,6 +39,11 @@ class Application extends ApplicationBase
     protected $cachePath;
 
     /**
+     * @var bool|null hasPublicFolderCache caches whether the public folder exists
+     */
+    protected ?bool $hasPublicFolderCache = null;
+
+    /**
      * Begin configuring a new Laravel application instance.
      *
      * @param  string|null  $basePath
@@ -104,11 +109,21 @@ class Application extends ApplicationBase
     }
 
     /**
+     * setBasePath sets the base path for the application and clears cached path flags
+     */
+    public function setBasePath($basePath)
+    {
+        $this->hasPublicFolderCache = null;
+
+        return parent::setBasePath($basePath);
+    }
+
+    /**
      * hasPublicFolder returns true if a public folder exists, initiated by october:mirror
      */
     public function hasPublicFolder()
     {
-        return file_exists($this->basePath('public'));
+        return $this->hasPublicFolderCache ??= file_exists($this->basePath('public'));
     }
 
     /**
