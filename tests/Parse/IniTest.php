@@ -413,6 +413,28 @@ class IniTest extends TestCase
         putenv('OC_TEST_SECRET');
     }
 
+    public function testParseNormalizesAllLineEndings()
+    {
+        $parser = new IniParser;
+
+        foreach (["\n", "\r\n", "\r"] as $eol) {
+            $simple = "title = \"Home\"{$eol}body = \"line1{$eol}line2\"{$eol}url = \"/\"";
+            $this->assertSame([
+                'title' => 'Home',
+                'body' => "line1\nline2",
+                'url' => '/',
+            ], $parser->parse($simple));
+
+            $nested = "items[] = \"a\"{$eol}items[] = \"b\"{$eol}[section]{$eol}a[b][c] = \"val\"";
+            $this->assertSame([
+                'items' => ['a', 'b'],
+                'section' => [
+                    'a' => ['b' => ['c' => 'val']],
+                ],
+            ], $parser->parse($nested));
+        }
+    }
+
    //
    // Helpers
    //

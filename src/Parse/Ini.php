@@ -107,14 +107,14 @@ class Ini
 
         // Normalize EOL
         if (str_contains($contents, "\r")) {
-            $contents = str_replace(["\r\n", "\r"], PHP_EOL, $contents);
+            $contents = str_replace(["\r\n", "\r"], "\n", $contents);
         }
 
         if (!str_contains($contents, '[]') && !str_contains($contents, '][')) {
             return $contents;
         }
 
-        $contents = explode(PHP_EOL, $contents);
+        $contents = explode("\n", $contents);
         $count = 0;
         $lastName = null;
 
@@ -147,7 +147,7 @@ class Ini
             $contents[$key] = implode('=', $parts);
         }
 
-        return implode(PHP_EOL, $contents);
+        return implode("\n", $contents);
     }
 
     /**
