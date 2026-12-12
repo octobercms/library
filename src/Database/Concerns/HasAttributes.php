@@ -15,6 +15,7 @@ trait HasAttributes
      * @var array mutatorMethodCache caches native get/set mutator existence per class and key
      */
     protected static $mutatorMethodCache = [];
+
     /**
      * attributesToArray converts the model's attributes to an array.
      * @return array
@@ -134,9 +135,10 @@ trait HasAttributes
          *     });
          *
          */
-        $hasEmitterEvents = !empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection);
-
-        if ($hasEmitterEvents && ($attr = $this->fireEvent('model.beforeGetAttribute', [$key], true)) !== null) {
+        if (
+            (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) &&
+            ($attr = $this->fireEvent('model.beforeGetAttribute', [$key], true)) !== null
+        ) {
             return $attr;
         }
 
@@ -151,7 +153,23 @@ trait HasAttributes
             }
         }
 
-        if ($hasEmitterEvents && ($_attr = $this->fireEvent('model.getAttribute', [$key, $attr], true)) !== null) {
+        /**
+         * @event model.getAttribute
+         * Called after the model attribute is retrieved
+         *
+         * Example usage:
+         *
+         *     $model->bindEvent('model.getAttribute', function ((string) $key, $value) use (\October\Rain\Database\Model $model) {
+         *         if ($key === 'not-for-you-to-look-at') {
+         *             return "Totally not $value";
+         *         }
+         *     });
+         *
+         */
+        if (
+            (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) &&
+            ($_attr = $this->fireEvent('model.getAttribute', [$key, $attr], true)) !== null
+        ) {
             return $_attr;
         }
 
@@ -204,9 +222,10 @@ trait HasAttributes
          *     });
          *
          */
-        $hasEmitterEvents = !empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection);
-
-        if ($hasEmitterEvents && ($_value = $this->fireEvent('model.beforeSetAttribute', [$key, $value], true)) !== null) {
+        if (
+            (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) &&
+            ($_value = $this->fireEvent('model.beforeSetAttribute', [$key, $value], true)) !== null
+        ) {
             $value = $_value;
         }
 
@@ -222,7 +241,20 @@ trait HasAttributes
 
         $result = parent::setAttribute($key, $value);
 
-        if ($hasEmitterEvents) {
+        /**
+         * @event model.setAttribute
+         * Called after the model attribute is set
+         *
+         * Example usage:
+         *
+         *     $model->bindEvent('model.setAttribute', function ((string) $key, $value) use (\October\Rain\Database\Model $model) {
+         *         if ($key === 'do-not-touch') {
+         *             \Log::info("{$key} has been touched and set to {$value}!")
+         *         }
+         *     });
+         *
+         */
+        if (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) {
             $this->fireEvent('model.setAttribute', [$key, $value]);
         }
 

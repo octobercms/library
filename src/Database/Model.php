@@ -175,13 +175,7 @@ class Model extends EloquentModel
     {
         $instance = $this->newInstance([], true);
 
-        $hasEmitterEvents = !empty($instance->emitterEventCollection) || !empty($instance->emitterSingleEventCollection);
-
-        if ($hasEmitterEvents) {
-            $instance->fireEvent('model.beforeFetch');
-        }
-
-        if ($instance->beforeFetch() === false || $instance->fireModelEvent('fetching') === false) {
+        if ($instance->fireModelEvent('fetching') === false) {
             return $instance;
         }
 
@@ -191,12 +185,6 @@ class Model extends EloquentModel
         if (method_exists($this, 'applyTranslatableBatch')) {
             $this->applyTranslatableBatch($instance);
         }
-
-        if ($hasEmitterEvents || !empty($instance->emitterEventCollection) || !empty($instance->emitterSingleEventCollection)) {
-            $instance->fireEvent('model.afterFetch');
-        }
-
-        $instance->afterFetch();
 
         $instance->fireModelEvent('fetched', false);
 

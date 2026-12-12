@@ -31,6 +31,8 @@ trait HasEvents
             'updated' => 'afterUpdate',
             'deleting' => 'beforeDelete',
             'deleted' => 'afterDelete',
+            'fetching' => 'beforeFetch',
+            'fetched' => 'afterFetch',
             'replicating' => 'beforeReplicate',
         ];
 
