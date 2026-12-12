@@ -3,8 +3,6 @@
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
-use October\Rain\Database\Attach\File as FileModel;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
  * AttachOneOrMany
