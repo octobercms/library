@@ -76,6 +76,19 @@ class BelongsToManyPaginateTest extends TestCase
     }
 
     /**
+     * testLegacySignatureStillSetsThePage confirms paginate($perPage, $currentPage) keeps working
+     */
+    public function testLegacySignatureStillSetsThePage()
+    {
+        $post = $this->makePostWithTags();
+
+        $paginator = $post->tags()->paginate(1, 2);
+
+        $this->assertSame(2, $paginator->currentPage());
+        $this->assertSame('Second', $paginator->first()->name);
+    }
+
+    /**
      * makePostWithTags creates a post with two tags
      */
     protected function makePostWithTags(): TestPaginatePost

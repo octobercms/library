@@ -391,6 +391,18 @@ class BelongsToMany extends BelongsToManyBase
      */
     public function paginate($perPage = null, $columns = ['*'], $pageName = 'page', $currentPage = null)
     {
+        // Legacy signature support
+        // paginate($perPage, $currentPage, $columns, $pageName)
+        if (!is_array($columns)) {
+            $_currentPage = $columns;
+            $_columns = $pageName;
+            $_pageName = $currentPage;
+
+            $columns = is_array($_columns) ? $_columns : ['*'];
+            $pageName = $_pageName !== null ? $_pageName : 'page';
+            $currentPage = is_array($_currentPage) ? null : $_currentPage;
+        }
+
         $this->query->addSelect($this->shouldSelect($columns));
 
         $paginator = $this->query->paginate($perPage, $columns, $pageName, $currentPage);
@@ -411,6 +423,18 @@ class BelongsToMany extends BelongsToManyBase
      */
     public function simplePaginate($perPage = null, $columns = ['*'], $pageName = 'page', $currentPage = null)
     {
+        // Legacy signature support
+        // paginate($perPage, $currentPage, $columns, $pageName)
+        if (!is_array($columns)) {
+            $_currentPage = $columns;
+            $_columns = $pageName;
+            $_pageName = $currentPage;
+
+            $columns = is_array($_columns) ? $_columns : ['*'];
+            $pageName = $_pageName !== null ? $_pageName : 'page';
+            $currentPage = is_array($_currentPage) ? null : $_currentPage;
+        }
+
         $this->query->addSelect($this->shouldSelect($columns));
 
         $paginator = $this->query->simplePaginate($perPage, $columns, $pageName, $currentPage);
@@ -522,7 +546,7 @@ class BelongsToMany extends BelongsToManyBase
     }
 
     /**
-     * performJoin will join the pivot table opportunistically instead of mandatorily
+     * performLeftJoin will join the pivot table opportunistically instead of mandatorily
      * to support deferred bindings that exist in another table.
      *
      * This method is based on `performJoin` method logic except it uses a left join.

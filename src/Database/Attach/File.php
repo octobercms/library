@@ -213,6 +213,14 @@ class File extends Model
     }
 
     /**
+     * @deprecated see getUrlAttribute
+     */
+    public function getPathAttribute()
+    {
+        return $this->getPath();
+    }
+
+    /**
      * getExtensionAttribute helper attribute for getExtension
      * @return string
      */
@@ -454,6 +462,9 @@ class File extends Model
     {
         if (empty($fileName)) {
             $fileName = $this->disk_name;
+        }
+        else {
+            $fileName = basename($fileName);
         }
 
         return $this->getStorageDirectory() . $this->getPartitionDirectory() . $fileName;

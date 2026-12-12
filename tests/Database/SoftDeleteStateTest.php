@@ -105,6 +105,55 @@ class SoftDeleteStateTest extends TestCase
         $this->assertNull(SoftDeleteStateEntry::find($model->id));
         $this->assertNotNull(SoftDeleteStateEntry::withTrashed()->find($model->id));
     }
+
+    public function testForceDeleteFiresForceDeleteEventsAroundTheDelete()
+    {
+        $events = [];
+        foreach (['forceDeleting', 'deleting', 'deleted', 'forceDeleted'] as $event) {
+            SoftDeleteStateEntry::$event(function () use ($event, &$events) {
+                $events[] = $event;
+            });
+        }
+
+        $trashed = new SoftDeleteStateEntry;
+        $trashed->save();
+        $trashed->delete();
+        $this->assertSame(['deleting', 'deleted'], $events);
+
+        $events = [];
+        $this->assertTrue($trashed->forceDelete());
+        $this->assertSame(['forceDeleting', 'deleting', 'deleted', 'forceDeleted'], $events);
+        $this->assertNull(SoftDeleteStateEntry::withTrashed()->find($trashed->id));
+    }
+
+    public function testForceDeletingCanCancelTheForceDelete()
+    {
+        $forceDeleted = false;
+        SoftDeleteStateEntry::forceDeleting(fn () => false);
+        SoftDeleteStateEntry::forceDeleted(function () use (&$forceDeleted) {
+            $forceDeleted = true;
+        });
+
+        $model = new SoftDeleteStateEntry;
+        $model->save();
+
+        $this->assertFalse($model->forceDelete());
+        $this->assertFalse($forceDeleted);
+        $this->assertTrue($model->isSoftDelete());
+        $this->assertNotNull(SoftDeleteStateEntry::find($model->id));
+    }
+
+    public function testObserverReceivesForceDeleteEvents()
+    {
+        SoftDeleteStateObserver::$events = [];
+        SoftDeleteStateEntry::observe(SoftDeleteStateObserver::class);
+
+        $model = new SoftDeleteStateEntry;
+        $model->save();
+        $model->forceDelete();
+
+        $this->assertSame(['forceDeleting', 'forceDeleted'], SoftDeleteStateObserver::$events);
+    }
 }
 
 class SoftDeleteStateEntry extends Model
@@ -113,4 +162,19 @@ class SoftDeleteStateEntry extends Model
 
     protected $table = 'soft_delete_state_entries';
     public $timestamps = false;
+}
+
+class SoftDeleteStateObserver
+{
+    public static $events = [];
+
+    public function forceDeleting($model)
+    {
+        static::$events[] = 'forceDeleting';
+    }
+
+    public function forceDeleted($model)
+    {
+        static::$events[] = 'forceDeleted';
+    }
 }
