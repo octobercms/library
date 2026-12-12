@@ -112,14 +112,11 @@ class PriorityDispatcher
     }
 
     /**
-     * hasListeners checks both priority and Laravel listeners.
+     * hasListeners forwards directly to the Laravel dispatcher without __call overhead.
      */
     public function hasListeners($eventName)
     {
-        return (is_string($eventName) && (
-            isset($this->emitterEventCollection[$eventName]) ||
-            isset($this->emitterSingleEventCollection[$eventName])
-        )) || $this->laravelEvents->hasListeners($eventName);
+        return $this->laravelEvents->hasListeners($eventName);
     }
 
     /**
@@ -155,31 +152,37 @@ class PriorityDispatcher
      */
     public function fireEvent($event, $params = [], $halt = false)
     {
+        if (is_object($event)) {
+            $eventName = get_class($event);
+            $params = [$event];
+        }
+        else {
+            $eventName = $event;
+
+            if (!is_array($params)) {
+                $params = [$params];
+            }
+        }
+
         // Fast path: no priority or once listeners registered for this event
         if (
-            !is_string($event) || (
-                !isset($this->emitterEventCollection[$event]) &&
-                !isset($this->emitterSingleEventCollection[$event])
-            )
+            !isset($this->emitterEventCollection[$eventName]) &&
+            !isset($this->emitterSingleEventCollection[$eventName])
         ) {
             return $this->laravelEvents->dispatch($event, $params, $halt);
         }
 
-        if (!is_array($params)) {
-            $params = [$params];
-        }
-
-        if (!isset($this->emitterEventSorted[$event])) {
-            $this->emitterEventSorted[$event] = $this->emitterEventSortEvents($event, [
+        if (!isset($this->emitterEventSorted[$eventName])) {
+            $this->emitterEventSorted[$eventName] = $this->emitterEventSortEvents($eventName, [
                 0 => [self::FORWARD_CALL_FLAG]
             ]);
         }
 
-        $callbacks = $this->emitterEventSorted[$event];
+        $callbacks = $this->emitterEventSorted[$eventName];
 
-        if (isset($this->emitterSingleEventCollection[$event])) {
-            unset($this->emitterSingleEventCollection[$event]);
-            unset($this->emitterEventSorted[$event]);
+        if (isset($this->emitterSingleEventCollection[$eventName])) {
+            unset($this->emitterSingleEventCollection[$eventName]);
+            unset($this->emitterEventSorted[$eventName]);
         }
 
         $result = [];
