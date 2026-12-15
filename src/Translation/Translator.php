@@ -39,21 +39,22 @@ class Translator extends TranslatorBase
         // Begin CC
         $locale = $locale ?: $this->locale;
 
-        $this->load('*', '*', $locale);
+        $locales = $fallback ? $this->localeArray($locale) : [$locale];
 
-        $line = $this->loaded['*']['*'][$locale][$key] ?? null;
+        $line = null;
 
         // Laravel notes that with JSON translations, there is no usage of a fallback language.
         // The key is the translation. Here we extend the technology to add fallback support.
-        if ($fallback && $line === null && $this->fallback !== null) {
-            $this->load('*', '*', $this->fallback);
-            $line = $this->loaded['*']['*'][$this->fallback][$key] ?? null;
+        foreach ($locales as $jsonLocale) {
+            $this->load('*', '*', $jsonLocale);
+
+            if (($line = $this->loaded['*']['*'][$jsonLocale][$key] ?? null) !== null) {
+                break;
+            }
         }
 
         if (!isset($line)) {
             [$namespace, $group, $item] = $this->parseKey($key);
-
-            $locales = $fallback ? $this->localeArray($locale) : [$locale];
 
             foreach ($locales as $languageLineLocale) {
                 if (!is_null($line = $this->getLine(
@@ -145,15 +146,50 @@ class Translator extends TranslatorBase
     }
 
     /**
-     * localeArray gets the array of locales to be checked
+     * localeForChoice returns the first locale with the key, so the plural rules match
+     * the language of the line, such as fr for a fr-ca locale without its own line.
+     *
+     * @param  string  $key
+     * @param  string|null  $locale
+     * @return string|null
+     */
+    protected function localeForChoice($key, $locale)
+    {
+        foreach ($this->localeArray($locale) as $choiceLocale) {
+            if ($this->hasForLocale($key, $choiceLocale)) {
+                return $choiceLocale;
+            }
+        }
+
+        return $this->fallback;
+    }
+
+    /**
+     * localeArray gets the array of locales to be checked, where a regional locale
+     * checks its base language before the fallback, such as fr-ca, fr, then en.
      *
      * @param  string|null  $locale
      * @return array
      */
     protected function localeArray($locale)
     {
-        $locales = array_filter([$locale ?: $this->locale, $this->fallback, static::CORE_LOCALE]);
+        $locale = $locale ?: $this->locale;
 
-        return call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);
+        $locales = array_filter([$locale, $this->getBaseLocale($locale), $this->fallback, static::CORE_LOCALE]);
+
+        $determined = call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);
+
+        return array_values(array_unique($determined));
+    }
+
+    /**
+     * getBaseLocale returns the language of a regional locale, such as fr for fr-ca,
+     * or null when the locale has no region.
+     */
+    protected function getBaseLocale(string $locale): ?string
+    {
+        $base = explode('-', str_replace('_', '-', $locale))[0];
+
+        return $base !== $locale ? $base : null;
     }
 }
