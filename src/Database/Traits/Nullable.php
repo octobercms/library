@@ -54,12 +54,40 @@ trait Nullable
     }
 
     /**
+     * isNullableEmptyString checks for an empty string that is hidden by its cast. For example,
+     * a numeric cast reads it as zero and a date cast reads it as the current time.
+     */
+    protected function isNullableEmptyString($field): bool
+    {
+        return ($this->attributes[$field] ?? null) === ''
+            && ($this->hasCast($field) || $this->isDateAttribute($field))
+            && !$this->isClassCastable($field);
+    }
+
+    /**
+     * originalIsEquivalent compares a hidden empty string as null, since that is how it is saved.
+     * Comparing the cast values would miss a change from zero to empty.
+     */
+    public function originalIsEquivalent($key)
+    {
+        if (
+            in_array($key, $this->nullable) &&
+            array_key_exists($key, $this->original) &&
+            $this->isNullableEmptyString($key)
+        ) {
+            return in_array($this->original[$key], [null, ''], true);
+        }
+
+        return parent::originalIsEquivalent($key);
+    }
+
+    /**
      * nullableBeforeSave will nullify empty fields at time of saving.
      */
     public function nullableBeforeSave()
     {
         foreach ($this->nullable as $field) {
-            if ($this->checkNullableValue($this->{$field})) {
+            if ($this->isNullableEmptyString($field) || $this->checkNullableValue($this->{$field})) {
                 if ($this->exists) {
                     $this->attributes[$field] = null;
                 }
