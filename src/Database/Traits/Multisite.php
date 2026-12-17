@@ -354,6 +354,16 @@ trait Multisite
 
         $otherModel->save(['force' => true]);
 
+        $this->propagateRelationsToSite($siteId, $otherModel);
+
+        return $otherModel;
+    }
+
+    /**
+     * propagateRelationsToSite copies the shared many-to-many and synced has-many relations to the record of another site
+     */
+    protected function propagateRelationsToSite($siteId, $otherModel)
+    {
         // Propagate many-to-many relations after save since pivot
         // records require the model to have an ID
         foreach ($this->propagatable as $name) {
@@ -370,8 +380,6 @@ trait Multisite
                 $this->propagateHasManyRelation($name, $siteId, $otherModel);
             }
         }
-
-        return $otherModel;
     }
 
     /**
@@ -618,9 +626,14 @@ trait Multisite
     {
         $otherModel = $this->findOtherSiteModel($siteId);
 
-        // Newly created model
+        // Newly created model, with the relations it shares with this one
         if (!$otherModel->exists) {
             $otherModel->save(['force' => true]);
+
+            // Relation propagation expects the site scope to be off, as it is when saving
+            Site::withGlobalContext(function() use ($otherModel) {
+                $this->propagateRelationsToSite($otherModel->{$this->getSiteIdColumn()}, $otherModel);
+            });
         }
 
         // Restoring a trashed model
