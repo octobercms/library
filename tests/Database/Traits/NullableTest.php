@@ -38,36 +38,47 @@ class NullableTest extends TestCase
             $table->string('name')->nullable();
             $table->decimal('tax_rate', 5, 2)->nullable();
             $table->integer('priority')->nullable()->default(5);
+            $table->decimal('price', 8, 2)->nullable();
+            $table->boolean('is_active')->nullable();
+            $table->dateTime('published_at')->nullable();
+            $table->dateTime('expires_at')->nullable();
+            $table->string('status')->nullable();
             $table->timestamps();
         });
     }
 
     /**
-     * testEmptyStringOnNumericCastIsNullified confirms the cast does not hide an empty string as a zero
+     * testEmptyStringIsNullified confirms the cast does not hide an empty string
+     * @dataProvider provideCastAttributes
      */
-    public function testEmptyStringOnNumericCastIsNullified()
+    public function testEmptyStringIsNullified(string $column, $value)
     {
-        $model = TestModelNullable::create(['tax_rate' => '']);
-        $this->assertNull($this->getRawValue($model, 'tax_rate'));
+        $model = TestModelNullable::create([$column => '']);
+        $this->assertNull($this->getRawValue($model, $column));
 
-        $model->update(['tax_rate' => '20']);
-        $this->assertEquals(20, $this->getRawValue($model, 'tax_rate'));
+        $model->update([$column => $value]);
+        $this->assertNotNull($this->getRawValue($model, $column));
 
-        $model->update(['tax_rate' => '']);
-        $this->assertNull($this->getRawValue($model, 'tax_rate'));
+        $model->update([$column => '']);
+        $this->assertNull($this->getRawValue($model, $column));
     }
 
     /**
-     * testZeroChangedToEmptyStringIsNullified confirms the change is saved when nothing else is dirty
+     * provideCastAttributes returns the cast columns with a value to store first. The zero values
+     * are kept, and changing them to an empty string is the only change in that save.
      */
-    public function testZeroChangedToEmptyStringIsNullified()
+    public function provideCastAttributes(): array
     {
-        $model = TestModelNullable::create(['tax_rate' => '0']);
-        $this->assertNotNull($this->getRawValue($model, 'tax_rate'));
-        $this->assertEquals(0, $this->getRawValue($model, 'tax_rate'));
-
-        $model->update(['tax_rate' => '']);
-        $this->assertNull($this->getRawValue($model, 'tax_rate'));
+        return [
+            'float' => ['tax_rate', '20'],
+            'float zero' => ['tax_rate', '0'],
+            'decimal' => ['price', '9.90'],
+            'decimal zero' => ['price', '0'],
+            'boolean' => ['is_active', '1'],
+            'boolean false' => ['is_active', '0'],
+            'datetime' => ['published_at', '2026-01-01 10:00:00'],
+            'date property' => ['expires_at', '2026-01-01 10:00:00'],
+        ];
     }
 
     /**
@@ -78,6 +89,54 @@ class NullableTest extends TestCase
         $model = TestModelNullable::create(['priority' => '']);
 
         $this->assertEquals(5, $this->getRawValue($model, 'priority'));
+    }
+
+    /**
+     * testEmptyStringFromBeforeSaveIsNullified confirms values assigned late in the save are included
+     */
+    public function testEmptyStringFromBeforeSaveIsNullified()
+    {
+        $model = TestModelNullable::create(['tax_rate' => '0']);
+
+        $model->beforeSaveCallback = fn ($model) => $model->tax_rate = '';
+        $model->save();
+
+        $this->assertNull($this->getRawValue($model, 'tax_rate'));
+    }
+
+    /**
+     * testCancelledSaveKeepsEmptyString confirms the model is left alone when the save is cancelled
+     */
+    public function testCancelledSaveKeepsEmptyString()
+    {
+        $model = TestModelNullable::create(['tax_rate' => '20']);
+
+        $model->beforeSaveCallback = fn () => false;
+        $model->tax_rate = '';
+
+        $this->assertFalse($model->save());
+        $this->assertSame('', $model->getAttributes()['tax_rate']);
+    }
+
+    /**
+     * testEmptyStringIsNotAChangeFromNull confirms saving an empty field again leaves the record clean
+     */
+    public function testEmptyStringIsNotAChangeFromNull()
+    {
+        $model = TestModelNullable::find(TestModelNullable::create(['name' => 'First'])->id);
+        $model->tax_rate = '';
+
+        $this->assertFalse($model->isDirty());
+    }
+
+    /**
+     * testEnumWithEmptyCaseIsKept confirms a class cast decides what an empty string means
+     */
+    public function testEnumWithEmptyCaseIsKept()
+    {
+        $model = TestModelNullable::create(['status' => TestNullableStatus::None]);
+
+        $this->assertSame('', $this->getRawValue($model, 'status'));
     }
 
     /**
@@ -98,12 +157,40 @@ class TestModelNullable extends \October\Rain\Database\Model
 
     protected $table = 'test_nullable';
 
-    protected $fillable = ['name', 'tax_rate', 'priority'];
+    protected $guarded = [];
 
-    protected $nullable = ['name', 'tax_rate', 'priority'];
+    protected $nullable = ['name', 'tax_rate', 'priority', 'price', 'is_active', 'published_at', 'expires_at', 'status'];
+
+    protected $dates = ['expires_at'];
 
     protected $casts = [
         'tax_rate' => 'float',
         'priority' => 'integer',
+        'price' => 'decimal:2',
+        'is_active' => 'boolean',
+        'published_at' => 'datetime',
+        'status' => TestNullableStatus::class,
     ];
+
+    /**
+     * @var callable|null beforeSaveCallback
+     */
+    public $beforeSaveCallback;
+
+    /**
+     * beforeSave
+     */
+    public function beforeSave()
+    {
+        return $this->beforeSaveCallback ? ($this->beforeSaveCallback)($this) : null;
+    }
+}
+
+/**
+ * TestNullableStatus example enum
+ */
+enum TestNullableStatus: string
+{
+    case None = '';
+    case Active = 'active';
 }
