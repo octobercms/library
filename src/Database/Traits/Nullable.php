@@ -28,6 +28,7 @@ trait Nullable
             ));
         }
 
+        $this->bindEvent('model.beforeSave', [$this, 'nullableCastAttributes']);
         $this->bindEvent('model.beforeSaveDone', [$this, 'nullableBeforeSave']);
     }
 
@@ -51,6 +52,19 @@ trait Nullable
         }
 
         return empty($value);
+    }
+
+    /**
+     * nullableCastAttributes will nullify empty strings on cast attributes. A numeric cast
+     * reads them as zero, which hides them from the dirty check and the empty check.
+     */
+    public function nullableCastAttributes()
+    {
+        foreach ($this->nullable as $field) {
+            if (($this->attributes[$field] ?? null) === '' && $this->hasCast($field)) {
+                $this->attributes[$field] = null;
+            }
+        }
     }
 
     /**
