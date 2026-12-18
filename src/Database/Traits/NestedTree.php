@@ -1067,7 +1067,10 @@ trait NestedTree
             $this->isClassInstanceOf(\October\Contracts\Database\MultisiteInterface::class) &&
             $this->isMultisiteEnabled()
         ) {
-            return $query->applyOtherSiteRoot($targetId)->first();
+            // A target from another site is matched to its copy in this site by their shared root
+            $target = $this->newQueryWithoutScopes()->find($targetId);
+
+            return $query->applyOtherSiteRoot($target ?: $targetId)->first();
         }
 
         return $query->find($targetId);
