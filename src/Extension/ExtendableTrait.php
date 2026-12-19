@@ -35,16 +35,40 @@ trait ExtendableTrait
     protected static $extendableStaticMethods = [];
 
     /**
+     * @var array extendableClassParents caches class_parents() results per class
+     */
+    protected static $extendableClassParents = [];
+
+    /**
+     * @var array extendableClassMethods caches public method maps per extension class
+     */
+    protected static $extendableClassMethods = [];
+
+    /**
+     * @var array extendableAccessibleProperties caches property visibility per class and name
+     */
+    protected static $extendableAccessibleProperties = [];
+
+    /**
+     * @var array extendableParentMagic caches parent magic method availability per class
+     */
+    protected static $extendableParentMagic = [];
+
+    /**
      * extendableConstruct should be called as part of the constructor
      */
     public function extendableConstruct()
     {
         // Apply init callbacks
-        $classes = array_merge([static::class], class_parents(static::class));
-        foreach ($classes as $class) {
-            if (isset(Container::$classCallbacks[$class]) && is_array(Container::$classCallbacks[$class])) {
-                foreach (Container::$classCallbacks[$class] as $callback) {
-                    call_user_func($callback, $this);
+        if (!empty(Container::$classCallbacks)) {
+            $classes = self::$extendableClassParents[static::class]
+                ??= array_merge([static::class], class_parents(static::class));
+
+            foreach ($classes as $class) {
+                if (isset(Container::$classCallbacks[$class]) && is_array(Container::$classCallbacks[$class])) {
+                    foreach (Container::$classCallbacks[$class] as $callback) {
+                        call_user_func($callback, $this);
+                    }
                 }
             }
         }
@@ -137,16 +161,35 @@ trait ExtendableTrait
             ));
         }
 
-        $extensionMethods = get_class_methods($extensionName);
-        foreach ($extensionMethods as $methodName) {
-            if (
-                $methodName === '__construct' ||
-                $extensionObject->extensionIsHiddenMethod($methodName)
-            ) {
-                continue;
+        if (!isset(self::$extendableClassMethods[$extensionName])) {
+            $map = [];
+            foreach (get_class_methods($extensionName) as $methodName) {
+                if ($methodName !== '__construct') {
+                    $map[$methodName] = $extensionName;
+                }
             }
+            self::$extendableClassMethods[$extensionName] = $map;
+        }
 
-            $this->extensionData['methods'][$methodName] = $extensionName;
+        $methods = self::$extendableClassMethods[$extensionName];
+
+        if (method_exists($extensionObject, 'extensionGetHiddenMethods')) {
+            foreach ($extensionObject->extensionGetHiddenMethods() as $hiddenMethod) {
+                unset($methods[$hiddenMethod]);
+            }
+        }
+        else {
+            foreach ($methods as $methodName => $_) {
+                if ($extensionObject->extensionIsHiddenMethod($methodName)) {
+                    unset($methods[$methodName]);
+                }
+            }
+        }
+
+        if ($methods) {
+            $this->extensionData['methods'] = $this->extensionData['methods']
+                ? array_merge($this->extensionData['methods'], $methods)
+                : $methods;
         }
     }
 
@@ -288,10 +331,8 @@ trait ExtendableTrait
     public function asExtension($shortName)
     {
         foreach ($this->extensionData['extensions'] as $class => $obj) {
-            if (
-                preg_match('@\\\\([\w]+)$@', $class, $matches) &&
-                $matches[1] === $shortName
-            ) {
+            $pos = strrpos($class, '\\');
+            if ($pos !== false && substr($class, $pos + 1) === $shortName) {
                 return $obj;
             }
         }
@@ -389,9 +430,28 @@ trait ExtendableTrait
      */
     protected function extendableIsAccessible($class, $propertyName)
     {
-        $reflector = new ReflectionClass($class);
-        $property = $reflector->getProperty($propertyName);
-        return $property->isPublic();
+        $className = is_object($class) ? $class::class : $class;
+
+        if (!isset(self::$extendableAccessibleProperties[$className][$propertyName])) {
+            $reflector = new ReflectionClass($className);
+            $property = $reflector->getProperty($propertyName);
+            self::$extendableAccessibleProperties[$className][$propertyName] = $property->isPublic();
+        }
+
+        return self::$extendableAccessibleProperties[$className][$propertyName];
+    }
+
+    /**
+     * extendableHasParentMagic checks if the parent class defines a magic method, cached per class
+     */
+    protected static function extendableHasParentMagic(string $method): bool
+    {
+        if (!isset(self::$extendableParentMagic[self::class][$method])) {
+            $parent = get_parent_class(self::class);
+            self::$extendableParentMagic[self::class][$method] = ($parent !== false && method_exists($parent, $method));
+        }
+
+        return self::$extendableParentMagic[self::class][$method];
     }
 
     /**
@@ -401,22 +461,26 @@ trait ExtendableTrait
      */
     public function extendableGet($name)
     {
-        foreach ($this->extensionData['extensions'] as $extensionObject) {
-            if (
-                property_exists($extensionObject, $name) &&
-                $this->extendableIsAccessible($extensionObject, $name)
-            ) {
-                return $extensionObject->{$name};
+        if ($this->extensionData['extensions']) {
+            foreach ($this->extensionData['extensions'] as $extensionObject) {
+                if (
+                    property_exists($extensionObject, $name) &&
+                    $this->extendableIsAccessible($extensionObject, $name)
+                ) {
+                    return $extensionObject->{$name};
+                }
             }
         }
 
         // Getting a dynamic property
-        if (array_key_exists($name, $this->extensionData['dynamicProperties'])) {
+        if (
+            $this->extensionData['dynamicProperties'] &&
+            array_key_exists($name, $this->extensionData['dynamicProperties'])
+        ) {
             return $this->extensionData['dynamicProperties'][$name];
         }
 
-        $parent = get_parent_class(self::class);
-        if ($parent !== false && method_exists($parent, '__get')) {
+        if (self::extendableHasParentMagic('__get')) {
             return parent::__get($name);
         }
     }
@@ -432,24 +496,31 @@ trait ExtendableTrait
         $found = false;
 
         // Spin over each extension to find it
-        foreach ($this->extensionData['extensions'] as $extensionObject) {
-            if (!property_exists($extensionObject, $name)) {
-                continue;
-            }
+        if ($this->extensionData['extensions']) {
+            foreach ($this->extensionData['extensions'] as $extensionObject) {
+                if (
+                    !property_exists($extensionObject, $name) ||
+                    !$this->extendableIsAccessible($extensionObject, $name)
+                ) {
+                    continue;
+                }
 
-            $extensionObject->{$name} = $value;
-            $found = true;
+                $extensionObject->{$name} = $value;
+                $found = true;
+            }
         }
 
         // Setting a dynamic property
-        if (array_key_exists($name, $this->extensionData['dynamicProperties'])) {
+        if (
+            $this->extensionData['dynamicProperties'] &&
+            array_key_exists($name, $this->extensionData['dynamicProperties'])
+        ) {
             $this->extensionData['dynamicProperties'][$name] = $value;
             return;
         }
 
         // This targets trait usage in particular
-        $parent = get_parent_class(self::class);
-        if ($parent !== false && method_exists($parent, '__set')) {
+        if (self::extendableHasParentMagic('__set')) {
             parent::__set($name, $value);
             $found = true;
         }
@@ -482,8 +553,7 @@ trait ExtendableTrait
             return call_user_func_array($callable, $params);
         }
 
-        $parent = get_parent_class(self::class);
-        if ($parent !== false && method_exists($parent, '__call')) {
+        if (self::extendableHasParentMagic('__call')) {
             return parent::__call($name, $params);
         }
 

@@ -18,16 +18,27 @@ trait ExtensionTrait
      * @var array extensionHidden are properties and methods that cannot be accessed.
      */
     protected $extensionHidden = [
-        'methods' => ['extensionIsHiddenProperty', 'extensionIsHiddenMethod'],
+        'methods' => ['extensionIsHiddenProperty', 'extensionIsHiddenMethod', 'extensionGetHiddenMethods'],
         'properties' => []
     ];
+
+    /**
+     * @var array extensionClassParents caches class_parents() per extension class
+     */
+    protected static $extensionClassParents = [];
 
     /**
      * extensionApplyInitCallbacks
      */
     public function extensionApplyInitCallbacks()
     {
-        $classes = array_merge([static::class], class_parents($this));
+        if (empty(Container::$extensionCallbacks)) {
+            return;
+        }
+
+        $classes = self::$extensionClassParents[static::class]
+            ??= array_merge([static::class], class_parents($this));
+
         foreach ($classes as $class) {
             if (isset(Container::$extensionCallbacks[$class]) && is_array(Container::$extensionCallbacks[$class])) {
                 foreach (Container::$extensionCallbacks[$class] as $callback) {
@@ -69,6 +80,14 @@ trait ExtensionTrait
     protected function extensionHideProperty($name)
     {
         $this->extensionHidden['properties'][] = $name;
+    }
+
+    /**
+     * extensionGetHiddenMethods returns the list of hidden method names
+     */
+    public function extensionGetHiddenMethods(): array
+    {
+        return $this->extensionHidden['methods'];
     }
 
     /**
