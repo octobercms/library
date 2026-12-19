@@ -16,7 +16,6 @@ use Carbon\Laravel\ServiceProvider as CarbonServiceProvider;
 use Illuminate\Support\Env;
 use Throwable;
 use Closure;
-use Error;
 
 /**
  * Application foundation class as an extension of Laravel
@@ -240,16 +239,6 @@ class Application extends ApplicationBase
     public function error(callable $callback)
     {
         $this->make(\Illuminate\Contracts\Debug\ExceptionHandler::class)->renderable($callback);
-    }
-
-    /**
-     * @deprecated use App::error with an Error exception type
-     */
-    public function fatal(callable $callback)
-    {
-        $this->error(function(Error $e) use ($callback) {
-            return $callback($e);
-        });
     }
 
     /**

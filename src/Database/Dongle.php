@@ -334,12 +334,4 @@ class Dongle
     {
         return $this->db->getTablePrefix();
     }
-
-    /**
-     * @deprecated use parse with second argument
-     */
-    public function parseParams(string $sql, array $params)
-    {
-        return $this->parse($sql, $params);
-    }
 }

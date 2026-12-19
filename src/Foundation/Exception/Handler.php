@@ -233,14 +233,6 @@ class Handler extends ExceptionHandler
     //
 
     /**
-     * @deprecated use renderable
-     */
-    public function error(callable $callback)
-    {
-        $this->renderable($callback);
-    }
-
-    /**
      * hasBootedEvents checks if we can broadcast events
      */
     protected function hasBootedEvents(): bool
