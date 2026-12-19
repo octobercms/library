@@ -101,11 +101,20 @@ class Ini
     {
         // Sanitize environment variable interpolation syntax to prevent
         // parse_ini_string from resolving ${VAR} to environment values
-        $contents = str_replace('${', 'oc_env_open{', $contents);
+        if (str_contains($contents, '${')) {
+            $contents = str_replace('${', 'oc_env_open{', $contents);
+        }
 
         // Normalize EOL
-        $contents = preg_replace('~\R~u', PHP_EOL, $contents);
-        $contents = explode(PHP_EOL, $contents);
+        if (str_contains($contents, "\r")) {
+            $contents = str_replace(["\r\n", "\r"], "\n", $contents);
+        }
+
+        if (!str_contains($contents, '[]') && !str_contains($contents, '][')) {
+            return $contents;
+        }
+
+        $contents = explode("\n", $contents);
         $count = 0;
         $lastName = null;
 
@@ -138,7 +147,7 @@ class Ini
             $contents[$key] = implode('=', $parts);
         }
 
-        return implode(PHP_EOL, $contents);
+        return implode("\n", $contents);
     }
 
     /**
@@ -155,11 +164,16 @@ class Ini
         $result = [];
 
         foreach ($array as $key => &$value) {
-            if (is_string($value)) {
+            if (is_string($value) && str_contains($value, 'oc_env_open{')) {
                 $value = str_replace('oc_env_open{', '${', $value);
             }
 
-            $this->expandProperty($result, $key, $value);
+            if (is_string($key) && str_contains($key, '|')) {
+                $this->expandProperty($result, $key, $value);
+            }
+            else {
+                $result[$key] = $value;
+            }
 
             if (is_array($value)) {
                 $result[$key] = $this->parsePostProcess($value);
