@@ -59,6 +59,21 @@ class EmitterTest extends TestCase
         $this->assertEquals(2, $result);
     }
 
+    public function testBindOnceWithHalt()
+    {
+        $emitter = $this->traitObject;
+        $calls = 0;
+
+        $emitter->bindEventOnce('event.halt', function () use (&$calls) {
+            $calls++;
+            return 'stopped';
+        });
+
+        $this->assertEquals('stopped', $emitter->fireEvent('event.halt', [], true));
+        $this->assertNull($emitter->fireEvent('event.halt', [], true));
+        $this->assertEquals(1, $calls);
+    }
+
     public function testUnbindEvent()
     {
         $emitter = $this->traitObject;
