@@ -26,6 +26,11 @@ use Exception;
  *   const NEST_RIGHT = 'my_right_column';
  *   const NEST_DEPTH = 'my_depth_column';
  *
+ * You can delete the children of a node as models, so each one runs its own delete events,
+ * when the node is deleted without the trash by declaring:
+ *
+ *   public $nestedTreeDeleteModels = true;
+ *
  * General access methods:
  *
  *   $model->getRoot(); // Returns the highest parent of a node.
@@ -104,7 +109,9 @@ trait NestedTree
 
         // Bind events
         $this->bindEvent('model.beforeCreate', function () {
-            $this->setDefaultLeftAndRight();
+            if ($this->isNestedTreeEnabled()) {
+                $this->setDefaultLeftAndRight();
+            }
         });
 
         $this->bindEvent('model.beforeSave', function () {
@@ -112,19 +119,33 @@ trait NestedTree
         });
 
         $this->bindEvent('model.afterSave', function () {
-            $this->moveToNewParent();
+            if ($this->isNestedTreeEnabled()) {
+                $this->moveToNewParent();
+            }
         });
 
         $this->bindEvent('model.beforeDelete', function () {
+            if (!$this->isNestedTreeEnabled()) {
+                return;
+            }
+
+            if (property_exists($this, 'nestedTreeDeleteModels') && $this->nestedTreeDeleteModels) {
+                $this->deleteChildModels();
+            }
+
             $this->deleteDescendants();
         });
 
         $this->bindEvent('model.beforeRestore', function () {
-            $this->shiftSiblingsForRestore();
+            if ($this->isNestedTreeEnabled()) {
+                $this->shiftSiblingsForRestore();
+            }
         });
 
         $this->bindEvent('model.afterRestore', function () {
-            $this->restoreDescendants();
+            if ($this->isNestedTreeEnabled()) {
+                $this->restoreDescendants();
+            }
         });
     }
 
@@ -208,7 +229,7 @@ trait NestedTree
                 }
             }
 
-            $this->reload();
+            $this->reloadNestedTreeNode();
 
             $leftCol = $this->getLeftColumnName();
             $rightCol = $this->getRightColumnName();
@@ -235,6 +256,34 @@ trait NestedTree
                 ->decrement($rightCol, $diff)
             ;
         });
+    }
+
+    /**
+     * deleteChildModels deletes the children as models so each one cleans up after itself.
+     */
+    protected function deleteChildModels(): void
+    {
+        $isSoftDelete = $this->isClassInstanceOf(\October\Contracts\Database\SoftDeleteInterface::class) &&
+            $this->isSoftDeleteEnabled();
+
+        // Children go to the trash with the node, and the live children of a trashed node were restored on their own
+        if ($isSoftDelete && ($this->isSoftDelete() || $this->trashed())) {
+            return;
+        }
+
+        $children = $this->newNestedTreeQuery()
+            ->where($this->getParentColumnName(), $this->getKey())
+            ->get()
+        ;
+
+        foreach ($children as $child) {
+            if ($isSoftDelete) {
+                $child->forceDelete();
+            }
+            else {
+                $child->delete();
+            }
+        }
     }
 
     /**
@@ -461,6 +510,16 @@ trait NestedTree
     //
     // Checkers
     //
+
+    /**
+     * isNestedTreeEnabled allows for programmatic toggling, a disabled node keeps out of the tree
+     * and its saves and deletes leave the other nodes alone.
+     * @return bool
+     */
+    public function isNestedTreeEnabled()
+    {
+        return true;
+    }
 
     /**
      * isRoot returns true if this is a root node.
@@ -854,7 +913,7 @@ trait NestedTree
     public function setDepth()
     {
         $this->getConnection()->transaction(function () {
-            $this->reload();
+            $this->reloadNestedTreeNode();
 
             $level = $this->getLevel();
 
@@ -963,7 +1022,7 @@ trait NestedTree
     {
         // Validate target
         if ($target instanceof \October\Rain\Database\Model) {
-            $target->reload();
+            $target->reloadNestedTreeNode();
         }
         else {
             $target = $this->resolveMoveTarget($target);
@@ -980,14 +1039,14 @@ trait NestedTree
         });
 
         // Reapply alignments
-        $target->reload();
+        $target->reloadNestedTreeNode();
         $this->setDepth();
 
         foreach ($this->newNestedTreeQuery()->allChildren()->get() as $descendant) {
             $descendant->setDepth();
         }
 
-        $this->reload();
+        $this->reloadNestedTreeNode();
         return $this;
     }
 
@@ -1295,6 +1354,23 @@ trait NestedTree
     protected function newNestedTreeQuery()
     {
         return $this->newQuery();
+    }
+
+    /**
+     * reloadNestedTreeNode reads the attributes again through the nested tree query, which finds
+     * the nodes that reload() cannot, such as one hidden by a global scope.
+     * @return $this
+     */
+    public function reloadNestedTreeNode()
+    {
+        if (!$this->exists) {
+            $this->syncOriginal();
+        }
+        elseif ($fresh = $this->newNestedTreeQuery()->find($this->getKey())) {
+            $this->setRawAttributes($fresh->getAttributes(), true);
+        }
+
+        return $this;
     }
 
     /**
