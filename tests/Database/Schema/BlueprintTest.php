@@ -73,6 +73,28 @@ class BlueprintTest extends TestCase
     }
 
     /**
+     * testDraftableAndVersionableShareColumns confirms drafts and versions add the columns they share once
+     */
+    public function testDraftableAndVersionableShareColumns()
+    {
+        $this->schema->dropIfExists('test_draftable_records');
+        $this->schema->create('test_draftable_records', function (Blueprint $table) {
+            $table->increments('id');
+            $table->draftable();
+            $table->versionable();
+        });
+
+        $this->assertSame(
+            ['id', 'draft_mode', 'primary_id', 'primary_attrs', 'is_version'],
+            $this->schema->getColumnListing('test_draftable_records')
+        );
+
+        $indexes = $this->getIndexColumns('test_draftable_records');
+
+        $this->assertSame(['primary_id'], $indexes['test_draftable_records_primary_id_index'] ?? null);
+    }
+
+    /**
      * getIndexColumns returns the indexed columns of a table keyed by index name
      */
     protected function getIndexColumns(string $table): array

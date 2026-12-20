@@ -27,4 +27,44 @@ class Blueprint extends BaseBlueprint
 
         $this->index('site_root_id', $indexName ? "{$indexName}_root" : null);
     }
+
+    /**
+     * draftable adds columns used by the Draftable trait
+     *
+     * @return void
+     */
+    public function draftable()
+    {
+        $this->integer('draft_mode')->default(1);
+
+        $this->primaryRecordColumns();
+    }
+
+    /**
+     * versionable adds columns used by the Versionable trait
+     *
+     * @return void
+     */
+    public function versionable()
+    {
+        $this->boolean('is_version')->default(false);
+
+        $this->primaryRecordColumns();
+    }
+
+    /**
+     * primaryRecordColumns adds the columns that drafts and versions share, once per blueprint
+     */
+    protected function primaryRecordColumns()
+    {
+        foreach ($this->getAddedColumns() as $column) {
+            if ($column->name === 'primary_id') {
+                return;
+            }
+        }
+
+        $this->unsignedBigInteger('primary_id')->nullable()->index();
+
+        $this->mediumText('primary_attrs')->nullable();
+    }
 }
