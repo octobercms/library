@@ -5,6 +5,8 @@ use Lang;
 use Input;
 use Validator;
 use October\Rain\Database\ModelException;
+use October\Rain\Database\Scopes\DraftableScope;
+use October\Rain\Validation\ModelPresenceVerifier;
 use Illuminate\Support\MessageBag;
 use Exception;
 
@@ -284,7 +286,32 @@ trait Validation
 
         $verifier->setConnection($this->getConnectionName());
 
+        if ($conditions = $this->getValidationPresenceConditions()) {
+            $verifier = new ModelPresenceVerifier($verifier, $this->getTable(), $conditions);
+        }
+
         return $verifier;
+    }
+
+    /**
+     * getValidationPresenceConditions returns the conditions, keyed by column, for the rows of this table
+     * that the unique and exists rules count, which leave out the drafts and versions.
+     */
+    protected function getValidationPresenceConditions(): array
+    {
+        $conditions = [];
+
+        if ($this->isClassInstanceOf(\October\Contracts\Database\DraftableInterface::class)) {
+            $column = $this->getDraftModeColumnName();
+            $conditions[$column] = fn ($query) => $query->where($column, DraftableScope::MODE_PUBLISHED);
+        }
+
+        if ($this->isClassInstanceOf(\October\Contracts\Database\VersionableInterface::class)) {
+            $column = $this->getIsVersionColumn();
+            $conditions[$column] = fn ($query) => $query->where($column, false);
+        }
+
+        return $conditions;
     }
 
     /**

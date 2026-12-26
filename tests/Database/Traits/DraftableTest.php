@@ -57,6 +57,8 @@ class DraftableTest extends TestCase
         // Re-register model events against the dispatcher so the delete events fire
         TestModelDraftablePost::flushEventListeners();
         TestModelDraftableTrashPost::flushEventListeners();
+        TestModelDraftableBarePost::flushEventListeners();
+        TestModelDraftableItem::flushEventListeners();
 
         // The trash events are registered once at boot, so the flush above removes them
         TestModelDraftableTrashPost::bootSoftDelete();
@@ -66,11 +68,19 @@ class DraftableTest extends TestCase
             $table->increments('id');
             $table->string('title')->nullable();
             $table->string('slug')->nullable();
+            $table->integer('position')->nullable();
             $table->integer('draft_mode')->default(1);
             $table->integer('primary_id')->nullable();
             $table->mediumText('primary_attrs')->nullable();
             $table->timestamp('deleted_at')->nullable();
             $table->timestamps();
+        });
+
+        $capsule->schema()->dropIfExists('test_draftable_items');
+        $capsule->schema()->create('test_draftable_items', function ($table) {
+            $table->increments('id');
+            $table->integer('post_id')->nullable();
+            $table->string('title')->nullable();
         });
     }
 
@@ -170,6 +180,20 @@ class DraftableTest extends TestCase
     }
 
     /**
+     * testPublishedRecordSavesBesideDraft confirms the unique rules of a published record leave its drafts out
+     */
+    public function testPublishedRecordSavesBesideDraft()
+    {
+        $post = $this->makePost('Live');
+        $post->createNewDraft();
+
+        $post->title = 'Renamed';
+        $post->save();
+
+        $this->assertEquals('Renamed', TestModelDraftablePost::find($post->getKey())->title);
+    }
+
+    /**
      * testDeleteRemovesDrafts confirms deleting a record deletes its drafts
      */
     public function testDeleteRemovesDrafts()
@@ -202,6 +226,101 @@ class DraftableTest extends TestCase
     }
 
     /**
+     * testPublishFirstDraft confirms a first draft becomes the published record
+     */
+    public function testPublishFirstDraft()
+    {
+        $post = new TestModelDraftablePost(['title' => 'New', 'slug' => 'new']);
+        $post->saveAsFirstDraft(['name' => 'First Draft']);
+
+        $published = $post->publishDraft();
+
+        $this->assertSame($post, $published);
+        $this->assertFalse($post->isDraftStatus());
+        $this->assertEquals([], $post->primary_attrs);
+        $this->assertEquals([$post->getKey()], TestModelDraftablePost::pluck('id')->all());
+    }
+
+    /**
+     * testPublishDraftCopiesDraftableAttributes confirms only the draftable attributes reach the primary record
+     */
+    public function testPublishDraftCopiesDraftableAttributes()
+    {
+        $post = $this->makePost('Live');
+        $draft = $post->createNewDraft(['name' => 'Draft 1']);
+
+        // The primary record changes a column that drafts leave alone, such as a tree position
+        $post->position = 5;
+        $post->save();
+
+        $draft->title = 'Changed';
+        $draft->slug = 'changed';
+        $draft->position = 1;
+        $draft->save();
+
+        $published = $draft->publishDraft();
+        $fresh = TestModelDraftablePost::find($post->getKey());
+
+        $this->assertEquals($post->getKey(), $published->getKey());
+        $this->assertEquals(['Changed', 'changed', 5], [$fresh->title, $fresh->slug, $fresh->position]);
+        $this->assertEquals([$post->getKey()], TestModelDraftablePost::withDrafts()->pluck('id')->all());
+    }
+
+    /**
+     * testPublishDraftMovesRelations confirms the related records of the draft replace the ones of the primary record
+     */
+    public function testPublishDraftMovesRelations()
+    {
+        $post = $this->makePost('Live');
+        $post->items()->create(['title' => 'Old']);
+
+        $draft = $post->createNewDraft();
+        $draft->items()->create(['title' => 'Added']);
+
+        $draft->publishDraft();
+
+        $this->assertEquals(['Old', 'Added'], $post->items()->orderBy('id')->pluck('title')->all());
+        $this->assertEquals(2, TestModelDraftableItem::count());
+    }
+
+    /**
+     * testPublishDraftKeepsDraftWhenInvalid confirms nothing changes when the primary record fails validation
+     */
+    public function testPublishDraftKeepsDraftWhenInvalid()
+    {
+        $post = $this->makePost('Live');
+        $this->makePost('Taken');
+
+        $draft = $post->createNewDraft();
+        $draft->slug = 'taken';
+        $draft->save();
+
+        try {
+            $draft->publishDraft();
+            $this->fail('Expected the unique slug to fail validation');
+        }
+        catch (ModelException $ex) {
+        }
+
+        $this->assertEquals('live', TestModelDraftablePost::find($post->getKey())->slug);
+        $this->assertNotNull(TestModelDraftablePost::withDrafts()->find($draft->getKey()));
+    }
+
+    /**
+     * testPublishDraftNeedsDraftableAttributes confirms a model has to list the attributes a draft publishes
+     */
+    public function testPublishDraftNeedsDraftableAttributes()
+    {
+        $post = TestModelDraftableBarePost::create(['title' => 'Live']);
+        $draft = $post->createNewDraft();
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('$draftable property');
+
+        $draft->publishDraft();
+    }
+
+    /**
      * makePost saves a published post with a slug taken from its title
      */
     protected function makePost(string $title): TestModelDraftablePost
@@ -230,6 +349,18 @@ class TestModelDraftablePost extends \October\Rain\Database\Model
     ];
 
     /**
+     * @var array draftable attributes
+     */
+    protected $draftable = ['title', 'slug'];
+
+    /**
+     * @var array hasMany relations
+     */
+    public $hasMany = [
+        'items' => [TestModelDraftableItem::class, 'key' => 'post_id', 'delete' => true],
+    ];
+
+    /**
      * @var string table
      */
     protected $table = 'test_draftable_posts';
@@ -246,4 +377,43 @@ class TestModelDraftablePost extends \October\Rain\Database\Model
 class TestModelDraftableTrashPost extends TestModelDraftablePost
 {
     use \October\Rain\Database\Traits\SoftDelete;
+}
+
+/**
+ * TestModelDraftableBarePost example class, without the draftable attributes
+ */
+class TestModelDraftableBarePost extends \October\Rain\Database\Model
+{
+    use \October\Rain\Database\Traits\Draftable;
+
+    /**
+     * @var string table
+     */
+    protected $table = 'test_draftable_posts';
+
+    /**
+     * @var array fillable
+     */
+    protected $fillable = ['title'];
+}
+
+/**
+ * TestModelDraftableItem example class
+ */
+class TestModelDraftableItem extends \October\Rain\Database\Model
+{
+    /**
+     * @var string table
+     */
+    protected $table = 'test_draftable_items';
+
+    /**
+     * @var array fillable
+     */
+    protected $fillable = ['title'];
+
+    /**
+     * @var bool timestamps
+     */
+    public $timestamps = false;
 }

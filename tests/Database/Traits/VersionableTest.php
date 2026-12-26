@@ -36,12 +36,17 @@ class VersionableTest extends TestCase
         $capsule->setAsGlobal();
         $capsule->bootEloquent();
 
-        // Wire a real container as the facade root so the replicator resolves
+        // Wire a real container as the facade root so the validator and the replicator resolve
         $this->savedFacadeApp = Illuminate\Support\Facades\Facade::getFacadeApplication();
 
         $app = new Illuminate\Container\Container;
+        $translator = new Illuminate\Translation\Translator(new Illuminate\Translation\ArrayLoader, 'en');
         $app->singleton('db', fn () => $capsule->getDatabaseManager());
         $app->bind('db.replicator', October\Rain\Database\Replicator::class);
+        $app->instance('translator', $translator);
+        $app->instance('validator', new Illuminate\Validation\Factory($translator, $app));
+        $app->instance('validation.presence', new Illuminate\Validation\DatabasePresenceVerifier($capsule->getDatabaseManager()));
+        $app->instance('request', Illuminate\Http\Request::create('/'));
         $app->instance('app', $app);
         Illuminate\Support\Facades\Facade::clearResolvedInstances();
         Illuminate\Support\Facades\Facade::setFacadeApplication($app);
@@ -50,6 +55,7 @@ class VersionableTest extends TestCase
         TestModelVersionablePost::flushEventListeners();
         TestModelVersionableDraftPost::flushEventListeners();
         TestModelVersionableBarePost::flushEventListeners();
+        TestModelVersionableUniquePost::flushEventListeners();
 
         $capsule->schema()->dropIfExists('test_versionable_posts');
         $capsule->schema()->create('test_versionable_posts', function ($table) {
@@ -157,6 +163,20 @@ class VersionableTest extends TestCase
     }
 
     /**
+     * testPrimaryRecordSavesBesideVersion confirms the unique rules of a record leave its versions out
+     */
+    public function testPrimaryRecordSavesBesideVersion()
+    {
+        $post = TestModelVersionableUniquePost::create(['title' => 'One']);
+        $post->saveVersionSnapshot();
+
+        $post->content = 'Changed';
+        $post->save();
+
+        $this->assertEquals('Changed', TestModelVersionableUniquePost::find($post->getKey())->content);
+    }
+
+    /**
      * testDeleteRemovesVersions confirms deleting a record deletes its versions
      */
     public function testDeleteRemovesVersions()
@@ -214,6 +234,21 @@ class TestModelVersionablePost extends \October\Rain\Database\Model
 class TestModelVersionableDraftPost extends TestModelVersionablePost
 {
     use \October\Rain\Database\Traits\Draftable;
+}
+
+/**
+ * TestModelVersionableUniquePost example class, where a versionable attribute is unique
+ */
+class TestModelVersionableUniquePost extends TestModelVersionablePost
+{
+    use \October\Rain\Database\Traits\Validation;
+
+    /**
+     * @var array rules for validation
+     */
+    public $rules = [
+        'title' => 'unique',
+    ];
 }
 
 /**

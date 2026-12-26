@@ -1,6 +1,9 @@
 <?php namespace October\Rain\Database\Traits;
 
 use October\Rain\Database\Scopes\DraftableScope;
+use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Database\Eloquent\Collection as CollectionBase;
+use Exception;
 
 /**
  * Draftable trait keeps drafts of a record in the same table. A draft is a copy that
@@ -11,7 +14,14 @@ use October\Rain\Database\Scopes\DraftableScope;
  *
  *   use \October\Rain\Database\Traits\Draftable;
  *
+ *   protected $draftable = ['title', 'content'];
+ *
  *   $table->draftable();
+ *
+ * Publishing a draft copies its draftable attributes and its relations to the primary
+ * record, then deletes the draft:
+ *
+ *   $draft->publishDraft();
  *
  * The draft modes are constants of DraftableScope:
  *
@@ -41,6 +51,12 @@ use October\Rain\Database\Scopes\DraftableScope;
  */
 trait Draftable
 {
+    /**
+     * @var array draftable list of attributes copied from a draft to its primary record when it is published.
+     *
+     * protected $draftable = [];
+     */
+
     /**
      * @var array|null draftableRules holds the validation rules while a draft is validated without its unique rules
      */
@@ -197,6 +213,115 @@ trait Draftable
         $this->{$this->getDraftModeColumnName()} = DraftableScope::MODE_PUBLISHED;
 
         $this->primary_attrs = [];
+    }
+
+    /**
+     * publishDraft copies this draft to its primary record and deletes the draft, or publishes a first
+     * draft as it is. Returns the published record, or false when it could not be saved.
+     */
+    public function publishDraft(array $options = [])
+    {
+        if ($this->isFirstDraftStatus()) {
+            $this->setDraftPublish();
+
+            return $this->save($options) ? $this : false;
+        }
+
+        if (!$this->isDraftStatus()) {
+            return $this;
+        }
+
+        $attributes = $this->getDraftableTransferAttributes();
+
+        $primary = $this->primaryRecord;
+        if (!$primary) {
+            throw new Exception(sprintf('Unable to find the primary record of draft "%s".', $this->getKey()));
+        }
+
+        return $this->getConnection()->transaction(function () use ($primary, $attributes, $options) {
+            foreach ($attributes as $attr) {
+                $primary->$attr = $this->$attr;
+            }
+
+            $primary->setDraftPublish();
+
+            if (!$primary->save($options)) {
+                return false;
+            }
+
+            $this->transferDraftRelations($primary);
+
+            // The relations belong to the primary record now, so the delete must not find them
+            $this->unsetRelations();
+            $this->forceDelete();
+
+            return $primary;
+        });
+    }
+
+    /**
+     * transferDraftRelations replaces the replicable relations of the given record with the ones of this draft.
+     */
+    protected function transferDraftRelations($toModel): void
+    {
+        $names = [];
+        foreach ($this->getRelationDefinitions() as $relations) {
+            foreach (array_keys($relations) as $name) {
+                if ($this->isRelationReplicable($name)) {
+                    $names[] = $name;
+                }
+            }
+        }
+
+        if (!$names) {
+            return;
+        }
+
+        // Empty the existing relations
+        foreach ($names as $name) {
+            $toModel->{$name} = null;
+        }
+
+        $toModel->save(['timestamps' => false]);
+
+        // Populate the new relations from the draft
+        $toSave = false;
+        foreach ($names as $name) {
+            $models = $this->$name;
+            if ($models instanceof CollectionBase) {
+                $models = $models->all();
+            }
+            elseif ($models instanceof EloquentModel) {
+                $models = [$models];
+            }
+            else {
+                $models = (array) $models;
+            }
+
+            foreach ($models as $model) {
+                $toModel->{$name}()->add($model);
+                $toSave = true;
+            }
+        }
+
+        if ($toSave) {
+            $toModel->save(['timestamps' => false]);
+        }
+    }
+
+    /**
+     * getDraftableTransferAttributes returns the attributes copied from a draft to its primary record.
+     */
+    protected function getDraftableTransferAttributes()
+    {
+        if (!property_exists($this, 'draftable') || !is_array($this->draftable)) {
+            throw new Exception(sprintf(
+                'The $draftable property in %s must be an array to publish a draft.',
+                static::class
+            ));
+        }
+
+        return $this->draftable;
     }
 
     /**
