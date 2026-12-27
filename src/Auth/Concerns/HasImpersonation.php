@@ -79,7 +79,9 @@ trait HasImpersonation
     }
 
     /**
-     * getRealUser gets the "real" user to bypass impersonation.
+     * getRealUser returns the user who started the impersonation, or the signed in user
+     * when nobody is impersonating. Use it to record who did something, and getUser for
+     * what the session can see and do.
      * @return Authenticatable|null
      */
     public function getRealUser()

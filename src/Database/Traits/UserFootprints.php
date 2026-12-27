@@ -4,7 +4,8 @@ use App;
 
 /**
  * UserFootprints adds created_user_id and updated_user_id fields to a model and populates
- * them using the logged in user via the backend.auth provider.
+ * them using the logged in user via the backend.auth provider. While impersonating, the
+ * user who started the impersonation is recorded, not the one being impersonated.
  *
  * @package october\database
  * @author Alexey Bobkov, Samuel Georges
@@ -38,7 +39,7 @@ trait UserFootprints
      */
     public function updateUserFootprints()
     {
-        $userId = $this->getUserFootprintAuth()->id();
+        $userId = $this->getUserFootprintId();
         if (!$userId) {
             return;
         }
@@ -70,6 +71,23 @@ trait UserFootprints
     public function getUpdatedUserIdColumn()
     {
         return defined('static::UPDATED_USER_ID') ? static::UPDATED_USER_ID : 'updated_user_id';
+    }
+
+    /**
+     * getUserFootprintId returns the identifier of the user to record, which is the user who
+     * started an impersonation rather than the one being impersonated. Auth services without
+     * impersonation record the signed in user.
+     * @return int|string|null
+     */
+    protected function getUserFootprintId()
+    {
+        $auth = $this->getUserFootprintAuth();
+
+        if (method_exists($auth, 'getRealUser')) {
+            return $auth->getRealUser()?->getAuthIdentifier();
+        }
+
+        return $auth->id();
     }
 
     /**
