@@ -567,6 +567,10 @@ class File extends Model
      */
     protected function getImageDimensions()
     {
+        if (!$this->hasFile()) {
+            return false;
+        }
+
         return getimagesize($this->getLocalPath());
     }
 
