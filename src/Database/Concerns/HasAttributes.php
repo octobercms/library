@@ -12,6 +12,11 @@ use Exception;
 trait HasAttributes
 {
     /**
+     * @var array mutatorMethodCache caches native get/set mutator existence per class and key
+     */
+    protected static $mutatorMethodCache = [];
+
+    /**
      * attributesToArray converts the model's attributes to an array.
      * @return array
      */
@@ -130,7 +135,10 @@ trait HasAttributes
          *     });
          *
          */
-        if (($attr = $this->fireEvent('model.beforeGetAttribute', [$key], true)) !== null) {
+        if (
+            (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) &&
+            ($attr = $this->fireEvent('model.beforeGetAttribute', [$key], true)) !== null
+        ) {
             return $attr;
         }
 
@@ -138,7 +146,7 @@ trait HasAttributes
 
         // Return valid json (boolean, array) if valid, otherwise
         // jsonable fields will return a string for invalid data.
-        if ($this->isJsonable($key) && !empty($attr)) {
+        if ($this->jsonable && $this->isJsonable($key) && !empty($attr)) {
             $_attr = json_decode($attr, true);
             if (json_last_error() === JSON_ERROR_NONE) {
                 $attr = $_attr;
@@ -158,7 +166,10 @@ trait HasAttributes
          *     });
          *
          */
-        if (($_attr = $this->fireEvent('model.getAttribute', [$key, $attr], true)) !== null) {
+        if (
+            (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) &&
+            ($_attr = $this->fireEvent('model.getAttribute', [$key, $attr], true)) !== null
+        ) {
             return $_attr;
         }
 
@@ -172,6 +183,11 @@ trait HasAttributes
      */
     public function hasGetMutator($key)
     {
+        if (empty($this->extensionData['methods']) && empty($this->extensionData['dynamicMethods'])) {
+            return self::$mutatorMethodCache[static::class]['get'][$key]
+                ??= method_exists($this, 'get'.Str::studly($key).'Attribute');
+        }
+
         return $this->methodExists('get'.Str::studly($key).'Attribute');
     }
 
@@ -206,12 +222,15 @@ trait HasAttributes
          *     });
          *
          */
-        if (($_value = $this->fireEvent('model.beforeSetAttribute', [$key, $value], true)) !== null) {
+        if (
+            (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) &&
+            ($_value = $this->fireEvent('model.beforeSetAttribute', [$key, $value], true)) !== null
+        ) {
             $value = $_value;
         }
 
         // Jsonable
-        if ($this->isJsonable($key) && (!empty($value) || is_array($value))) {
+        if ($this->jsonable && $this->isJsonable($key) && (!empty($value) || is_array($value))) {
             $value = json_encode($value, JSON_UNESCAPED_UNICODE);
         }
 
@@ -235,7 +254,9 @@ trait HasAttributes
          *     });
          *
          */
-        $this->fireEvent('model.setAttribute', [$key, $value]);
+        if (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) {
+            $this->fireEvent('model.setAttribute', [$key, $value]);
+        }
 
         return $result;
     }
@@ -247,6 +268,11 @@ trait HasAttributes
      */
     public function hasSetMutator($key)
     {
+        if (empty($this->extensionData['methods']) && empty($this->extensionData['dynamicMethods'])) {
+            return self::$mutatorMethodCache[static::class]['set'][$key]
+                ??= method_exists($this, 'set'.Str::studly($key).'Attribute');
+        }
+
         return $this->methodExists('set'.Str::studly($key).'Attribute');
     }
 

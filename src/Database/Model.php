@@ -65,7 +65,9 @@ class Model extends EloquentModel
 
         $this->initializeModelEvent();
 
-        $this->fill($attributes);
+        if ($attributes) {
+            $this->fill($attributes);
+        }
     }
 
     /**
@@ -152,10 +154,14 @@ class Model extends EloquentModel
          *     });
          *
          */
-        $this->fireEvent('model.newInstance', [$model]);
+        if (!empty($this->emitterEventCollection) || !empty($this->emitterSingleEventCollection)) {
+            $this->fireEvent('model.newInstance', [$model]);
+        }
 
         // Fill last so the above event can modify fillable
-        $model->fill((array) $attributes);
+        if ($attributes) {
+            $model->fill((array) $attributes);
+        }
 
         return $model;
     }
