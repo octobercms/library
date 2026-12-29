@@ -71,7 +71,7 @@ class Helper
     {
         $url = self::normalizeUrl($url);
 
-        if ($pattern) {
+        if ($pattern && str_contains($url, '\\')) {
             $segments = preg_split("#(?<!\\\)/#", $url);
         }
         else {

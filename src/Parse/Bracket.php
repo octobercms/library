@@ -56,6 +56,10 @@ class Bracket
         }
 
         foreach ($data as $key => $value) {
+            if (strpos($string, static::CHAR_OPEN) === false) {
+                break;
+            }
+
             if (is_array($value)) {
                 $string = $this->parseLoop($key, $value, $string);
             }
@@ -78,6 +82,13 @@ class Bracket
      */
     protected function parseKey($key, $value, $string)
     {
+        $needle = static::CHAR_OPEN.$key.static::CHAR_CLOSE;
+        if (strpos($string, $needle) === false) {
+            return $string;
+        }
+
+        $value = (string) $value;
+
         if (isset($this->options['encodeHtml']) && $this->options['encodeHtml']) {
             $value = htmlentities($value, ENT_QUOTES, 'UTF-8', false);
         }
@@ -86,9 +97,7 @@ class Bracket
             $value = nl2br($value);
         }
 
-        $returnStr = str_replace(static::CHAR_OPEN.$key.static::CHAR_CLOSE, $value, $string);
-
-        return $returnStr;
+        return str_replace($needle, $value, $string);
     }
 
     /**
@@ -123,6 +132,10 @@ class Bracket
     protected function parseKeyBooleans($key, $value, $string)
     {
         $openKey = static::CHAR_OPEN.'?'.$key.static::CHAR_CLOSE;
+        if (strpos($string, $openKey) === false) {
+            return $string;
+        }
+
         $closeKey = static::CHAR_OPEN.'/'.$key.static::CHAR_CLOSE;
 
         if ($value) {
