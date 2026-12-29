@@ -96,6 +96,30 @@ class PriorityDispatcher
     }
 
     /**
+     * dispatch forwards directly to the Laravel dispatcher without __call overhead.
+     */
+    public function dispatch($event, $payload = [], $halt = false)
+    {
+        return $this->laravelEvents->dispatch($event, $payload, $halt);
+    }
+
+    /**
+     * until forwards directly to the Laravel dispatcher without __call overhead.
+     */
+    public function until($event, $payload = [])
+    {
+        return $this->laravelEvents->until($event, $payload);
+    }
+
+    /**
+     * hasListeners forwards directly to the Laravel dispatcher without __call overhead.
+     */
+    public function hasListeners($eventName)
+    {
+        return $this->laravelEvents->hasListeners($eventName);
+    }
+
+    /**
      * fire an event and call the listeners.
      * @param string|object $event
      * @param mixed $payload
@@ -128,26 +152,41 @@ class PriorityDispatcher
      */
     public function fireEvent($event, $params = [], $halt = false)
     {
-        if (!is_array($params)) {
-            $params = [$params];
+        if (is_object($event)) {
+            $eventName = get_class($event);
+            $params = [$event];
+        }
+        else {
+            $eventName = $event;
+
+            if (!is_array($params)) {
+                $params = [$params];
+            }
         }
 
-        // Micro optimization
+        // Fast path: no priority or once listeners registered for this event
         if (
-            !isset($this->emitterEventCollection[$event]) &&
-            !isset($this->emitterSingleEventCollection[$event])
+            !isset($this->emitterEventCollection[$eventName]) &&
+            !isset($this->emitterSingleEventCollection[$eventName])
         ) {
             return $this->laravelEvents->dispatch($event, $params, $halt);
         }
 
-        if (!isset($this->emitterEventSorted[$event])) {
-            $this->emitterEventSorted[$event] = $this->emitterEventSortEvents($event, [
+        if (!isset($this->emitterEventSorted[$eventName])) {
+            $this->emitterEventSorted[$eventName] = $this->emitterEventSortEvents($eventName, [
                 0 => [self::FORWARD_CALL_FLAG]
             ]);
         }
 
+        $callbacks = $this->emitterEventSorted[$eventName];
+
+        if (isset($this->emitterSingleEventCollection[$eventName])) {
+            unset($this->emitterSingleEventCollection[$eventName]);
+            unset($this->emitterEventSorted[$eventName]);
+        }
+
         $result = [];
-        foreach ($this->emitterEventSorted[$event] as $callback) {
+        foreach ($callbacks as $callback) {
             if ($callback === self::FORWARD_CALL_FLAG) {
                 $response = $this->laravelEvents->dispatch($event, $params, $halt);
                 $isLaravel = true;
@@ -181,11 +220,6 @@ class PriorityDispatcher
                     $result[] = $response;
                 }
             }
-        }
-
-        if (isset($this->emitterSingleEventCollection[$event])) {
-            unset($this->emitterSingleEventCollection[$event]);
-            unset($this->emitterEventSorted[$event]);
         }
 
         return $halt ? null : $result;
