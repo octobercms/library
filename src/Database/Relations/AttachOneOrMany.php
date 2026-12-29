@@ -3,8 +3,6 @@
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
-use October\Rain\Database\Attach\File as FileModel;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
  * AttachOneOrMany
@@ -467,36 +465,6 @@ trait AttachOneOrMany
         foreach ($query->get() as $model) {
             $model->delete();
         }
-    }
-
-    /**
-     * @deprecated this method is removed in October CMS v4
-     */
-    public function makeValidationFile($value)
-    {
-        if ($value instanceof FileModel) {
-            $localPath = $value->getLocalPath();
-
-            // Exception handling for UploadedFile
-            if (file_exists($localPath)) {
-                return new UploadedFile(
-                    $localPath,
-                    $value->file_name,
-                    $value->content_type,
-                    null,
-                    true
-                );
-            }
-
-            // Fallback to string
-            $value = $localPath;
-        }
-
-        /*
-         * @todo `$value` might be a string, may not validate
-         */
-
-        return $value;
     }
 
     /**
