@@ -177,7 +177,9 @@ class Translator extends TranslatorBase
 
         $locales = array_filter([$locale, $this->getBaseLocale($locale), $this->fallback, static::CORE_LOCALE]);
 
-        $determined = call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);
+        $determined = $this->determineLocalesUsing
+            ? call_user_func($this->determineLocalesUsing, $locales)
+            : $locales;
 
         return array_values(array_unique($determined));
     }
