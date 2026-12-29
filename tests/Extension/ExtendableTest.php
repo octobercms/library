@@ -293,6 +293,13 @@ class ExtendableTest extends TestCase
         $this->assertEquals('bar', $subject->asExtension('ExtendableTestExampleBehaviorClass2')->getFoo());
         $this->assertEquals('baz', $subject->asExtension('ExtendableTestExampleBehaviorClass3')->getFoo());
     }
+
+    public function testSetProtectedExtensionPropertyThrowsBadMethodCall()
+    {
+        $subject = new ExtendableTestExampleExtendableClass;
+        $this->expectException(BadMethodCallException::class);
+        $subject->extensionHidden = [];
+    }
 }
 
 //
