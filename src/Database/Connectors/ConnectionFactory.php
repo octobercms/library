@@ -1,7 +1,7 @@
 <?php namespace October\Rain\Database\Connectors;
 
 use Illuminate\Database\Connectors\ConnectionFactory as ConnectionFactoryBase;
-use October\Rain\Database\Connections\Connection;
+use Illuminate\Database\Connection;
 use October\Rain\Database\Connections\MariaDbConnection;
 use October\Rain\Database\Connections\MySqlConnection;
 use October\Rain\Database\Connections\SQLiteConnection;
