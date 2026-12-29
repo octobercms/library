@@ -13,6 +13,7 @@ use Exception;
  *  - sharpen: Sharpen image, from 0 - 100 (default: 0)
  *  - interlace: Interlace image,  Boolean: false (disabled: default), true (enabled)
  *  - quality: Image quality, from 0 - 100 (default: 90)
+ *  - upscale: Enlarge images smaller than the dimensions, Boolean: true (enabled: default), false (keep their size)
  *
  * @package october\resize
  * @author Alexey Bobkov, Samuel Georges
@@ -115,7 +116,8 @@ class Resizer
             'offset' => [0, 0],
             'sharpen' => 0,
             'interlace' => false,
-            'quality' => 90
+            'quality' => 90,
+            'upscale' => true
         ], $options);
 
         return $this;
@@ -196,13 +198,19 @@ class Resizer
 
         $mode = $this->options['mode'] ?? 'auto';
 
+        // Without upscale, the down variants leave an image smaller than the dimensions at its size
+        $upscale = $this->getOption('upscale') !== false;
+        $resize = $upscale ? 'resize' : 'resizeDown';
+        $scale = $upscale ? 'scale' : 'scaleDown';
+        $cover = $upscale ? 'cover' : 'coverDown';
+
         if ($mode === 'exact') {
-            $this->image->resize($width, $height);
+            $this->image->$resize($width, $height);
         }
         elseif ($mode === 'crop') {
             // Backward compatibility
             if (!is_array($options['offset'] ?? null)) {
-                $this->image->cover($width, $height);
+                $this->image->$cover($width, $height);
             }
             else {
                 $this->image->crop(
@@ -214,19 +222,19 @@ class Resizer
             }
         }
         elseif ($mode === 'cover') {
-            $this->image->cover($width, $height);
+            $this->image->$cover($width, $height);
         }
         elseif ($mode === 'fit') {
-            $this->image->scale($width, $height);
+            $this->image->$scale($width, $height);
         }
         elseif ($mode === 'auto') {
-            $this->image->scale($width, $height);
+            $this->image->$scale($width, $height);
         }
         elseif ($mode === 'portrait') {
-            $this->image->scale(null, $height);
+            $this->image->$scale(null, $height);
         }
         elseif ($mode === 'landscape') {
-            $this->image->scale($width, null);
+            $this->image->$scale($width, null);
         }
 
         $sharpen = $this->getOption('sharpen');

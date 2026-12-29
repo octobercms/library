@@ -26,6 +26,11 @@ use Exception;
  *   const NEST_RIGHT = 'my_right_column';
  *   const NEST_DEPTH = 'my_depth_column';
  *
+ * You can delete the children of a node as models, so each one runs its own delete events,
+ * when the node is deleted without the trash by declaring:
+ *
+ *   public $nestedTreeDeleteModels = true;
+ *
  * General access methods:
  *
  *   $model->getRoot(); // Returns the highest parent of a node.
@@ -104,7 +109,9 @@ trait NestedTree
 
         // Bind events
         $this->bindEvent('model.beforeCreate', function () {
-            $this->setDefaultLeftAndRight();
+            if ($this->isNestedTreeEnabled()) {
+                $this->setDefaultLeftAndRight();
+            }
         });
 
         $this->bindEvent('model.beforeSave', function () {
@@ -112,19 +119,33 @@ trait NestedTree
         });
 
         $this->bindEvent('model.afterSave', function () {
-            $this->moveToNewParent();
+            if ($this->isNestedTreeEnabled()) {
+                $this->moveToNewParent();
+            }
         });
 
         $this->bindEvent('model.beforeDelete', function () {
+            if (!$this->isNestedTreeEnabled()) {
+                return;
+            }
+
+            if (property_exists($this, 'nestedTreeDeleteModels') && $this->nestedTreeDeleteModels) {
+                $this->deleteChildModels();
+            }
+
             $this->deleteDescendants();
         });
 
         $this->bindEvent('model.beforeRestore', function () {
-            $this->shiftSiblingsForRestore();
+            if ($this->isNestedTreeEnabled()) {
+                $this->shiftSiblingsForRestore();
+            }
         });
 
         $this->bindEvent('model.afterRestore', function () {
-            $this->restoreDescendants();
+            if ($this->isNestedTreeEnabled()) {
+                $this->restoreDescendants();
+            }
         });
     }
 
@@ -197,7 +218,18 @@ trait NestedTree
         }
 
         $this->getConnection()->transaction(function () {
-            $this->reload();
+            // A trashed node closed its slot when it was trashed, so only its trashed descendants are left
+            if ($this->isNestedTreeTrashed()) {
+                if (!$this->isSoftDelete()) {
+                    $this->forceDeleteTrashedDescendants();
+                }
+
+                if ($this->hasTakenSlotEdges()) {
+                    return;
+                }
+            }
+
+            $this->reloadNestedTreeNode();
 
             $leftCol = $this->getLeftColumnName();
             $rightCol = $this->getRightColumnName();
@@ -227,11 +259,43 @@ trait NestedTree
     }
 
     /**
-     * shiftSiblingsForRestore allocates a slot for the the current node between its siblings.
+     * deleteChildModels deletes the children as models so each one cleans up after itself.
+     */
+    protected function deleteChildModels(): void
+    {
+        $isSoftDelete = $this->isClassInstanceOf(\October\Contracts\Database\SoftDeleteInterface::class) &&
+            $this->isSoftDeleteEnabled();
+
+        // Children go to the trash with the node, and the live children of a trashed node were restored on their own
+        if ($isSoftDelete && ($this->isSoftDelete() || $this->trashed())) {
+            return;
+        }
+
+        $children = $this->newNestedTreeQuery()
+            ->where($this->getParentColumnName(), $this->getKey())
+            ->get()
+        ;
+
+        foreach ($children as $child) {
+            if ($isSoftDelete) {
+                $child->forceDelete();
+            }
+            else {
+                $child->delete();
+            }
+        }
+    }
+
+    /**
+     * shiftSiblingsForRestore allocates a slot for the current node between its siblings.
      */
     public function shiftSiblingsForRestore()
     {
         if ($this->getRight() === null || $this->getLeft() === null) {
+            return;
+        }
+
+        if ($this->hasOpenSlotForRestore()) {
             return;
         }
 
@@ -257,6 +321,109 @@ trait NestedTree
     }
 
     /**
+     * hasOpenSlotForRestore returns true if the slot of the current node was never closed, which
+     * happens when the node is trashed without its delete event. The children still sit inside
+     * the slot and no other node has taken its edges.
+     */
+    protected function hasOpenSlotForRestore(): bool
+    {
+        $leftCol = $this->getLeftColumnName();
+        $rightCol = $this->getRightColumnName();
+        $edges = [$this->getLeft(), $this->getRight()];
+
+        $hasChildren = $this->newNestedTreeQuery()
+            ->where($this->getParentColumnName(), $this->getKey())
+            ->where($leftCol, '>', $this->getLeft())
+            ->where($rightCol, '<', $this->getRight())
+            ->exists()
+        ;
+
+        if (!$hasChildren) {
+            return false;
+        }
+
+        return !$this->hasTakenSlotEdges();
+    }
+
+    /**
+     * hasTakenSlotEdges returns true if another node sits on the left or right edge of the current node.
+     */
+    protected function hasTakenSlotEdges(): bool
+    {
+        $leftCol = $this->getLeftColumnName();
+        $rightCol = $this->getRightColumnName();
+        $edges = [$this->getLeft(), $this->getRight()];
+
+        return $this->newNestedTreeQuery()
+            ->where(function ($query) use ($leftCol, $rightCol, $edges) {
+                $query
+                    ->whereIn($leftCol, $edges)
+                    ->orWhereIn($rightCol, $edges)
+                ;
+            })
+            ->exists()
+        ;
+    }
+
+    /**
+     * isNestedTreeTrashed returns true if the current node is in the trash.
+     */
+    protected function isNestedTreeTrashed(): bool
+    {
+        return $this->isClassInstanceOf(\October\Contracts\Database\SoftDeleteInterface::class) && $this->trashed();
+    }
+
+    /**
+     * forceDeleteTrashedDescendants removes the trashed descendants of the current node.
+     */
+    protected function forceDeleteTrashedDescendants(): void
+    {
+        $descendantIds = $this->getTrashedDescendantIds();
+        if (!$descendantIds) {
+            return;
+        }
+
+        $this->newNestedTreeQuery()
+            ->withTrashed()
+            ->whereIn($this->getKeyName(), $descendantIds)
+            ->forceDelete()
+        ;
+    }
+
+    /**
+     * getTrashedDescendantIds returns the keys of the trashed descendants of the current node, found by
+     * their parent since other trashed nodes can share their edges. Pass insideEdges to only follow nodes
+     * that sit inside the edges of the current node, which leaves out the ones trashed on their own.
+     */
+    protected function getTrashedDescendantIds(bool $insideEdges = false): array
+    {
+        $keyName = $this->getKeyName();
+        $parentIds = [$this->getKey()];
+        $descendantIds = [];
+
+        while ($parentIds) {
+            $query = $this->newNestedTreeQuery()
+                ->onlyTrashed()
+                ->whereIn($this->getParentColumnName(), $parentIds)
+                ->whereNotIn($keyName, $descendantIds)
+            ;
+
+            if ($insideEdges) {
+                $query
+                    ->where($this->getLeftColumnName(), '>', $this->getLeft())
+                    ->where($this->getRightColumnName(), '<', $this->getRight())
+                ;
+            }
+
+            $parentIds = $query->pluck($keyName)->all();
+
+            $descendantIds = array_merge($descendantIds, $parentIds);
+        }
+
+        return $descendantIds;
+    }
+
+    /**
      * restoreDescendants of the current node.
      */
     public function restoreDescendants()
@@ -265,11 +432,15 @@ trait NestedTree
             return;
         }
 
-        $this->getConnection()->transaction(function () {
+        $descendantIds = $this->getTrashedDescendantIds(true);
+        if (!$descendantIds) {
+            return;
+        }
+
+        $this->getConnection()->transaction(function () use ($descendantIds) {
             $this->newNestedTreeQuery()
                 ->withTrashed()
-                ->where($this->getLeftColumnName(), '>', $this->getLeft())
-                ->where($this->getRightColumnName(), '<', $this->getRight())
+                ->whereIn($this->getKeyName(), $descendantIds)
                 ->update([
                     $this->getDeletedAtColumn() => null,
                     $this->getUpdatedAtColumn() => $this->{$this->getUpdatedAtColumn()}
@@ -339,6 +510,16 @@ trait NestedTree
     //
     // Checkers
     //
+
+    /**
+     * isNestedTreeEnabled allows for programmatic toggling, a disabled node keeps out of the tree
+     * and its saves and deletes leave the other nodes alone.
+     * @return bool
+     */
+    public function isNestedTreeEnabled()
+    {
+        return true;
+    }
 
     /**
      * isRoot returns true if this is a root node.
@@ -732,7 +913,7 @@ trait NestedTree
     public function setDepth()
     {
         $this->getConnection()->transaction(function () {
-            $this->reload();
+            $this->reloadNestedTreeNode();
 
             $level = $this->getLevel();
 
@@ -841,7 +1022,7 @@ trait NestedTree
     {
         // Validate target
         if ($target instanceof \October\Rain\Database\Model) {
-            $target->reload();
+            $target->reloadNestedTreeNode();
         }
         else {
             $target = $this->resolveMoveTarget($target);
@@ -858,14 +1039,14 @@ trait NestedTree
         });
 
         // Reapply alignments
-        $target->reload();
+        $target->reloadNestedTreeNode();
         $this->setDepth();
 
         foreach ($this->newNestedTreeQuery()->allChildren()->get() as $descendant) {
             $descendant->setDepth();
         }
 
-        $this->reload();
+        $this->reloadNestedTreeNode();
         return $this;
     }
 
@@ -945,7 +1126,10 @@ trait NestedTree
             $this->isClassInstanceOf(\October\Contracts\Database\MultisiteInterface::class) &&
             $this->isMultisiteEnabled()
         ) {
-            return $query->applyOtherSiteRoot($targetId)->first();
+            // A target from another site is matched to its copy in this site by their shared root
+            $target = $this->newQueryWithoutScopes()->find($targetId);
+
+            return $query->applyOtherSiteRoot($target ?: $targetId)->first();
         }
 
         return $query->find($targetId);
@@ -1170,6 +1354,23 @@ trait NestedTree
     protected function newNestedTreeQuery()
     {
         return $this->newQuery();
+    }
+
+    /**
+     * reloadNestedTreeNode reads the attributes again through the nested tree query, which finds
+     * the nodes that reload() cannot, such as one hidden by a global scope.
+     * @return $this
+     */
+    public function reloadNestedTreeNode()
+    {
+        if (!$this->exists) {
+            $this->syncOriginal();
+        }
+        elseif ($fresh = $this->newNestedTreeQuery()->find($this->getKey())) {
+            $this->setRawAttributes($fresh->getAttributes(), true);
+        }
+
+        return $this;
     }
 
     /**

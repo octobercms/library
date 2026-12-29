@@ -29,6 +29,10 @@ trait BaseIdentifier
      */
     public function baseIdentifyAttributes()
     {
+        if (!$this->isBaseIdentifierEnabled()) {
+            return;
+        }
+
         $baseidAttribute = $this->getBaseIdentifierColumnName();
         if (!$this->{$baseidAttribute}) {
             $this->attributes[$baseidAttribute] = $this->getBaseIdentifierUniqueAttributeValue($baseidAttribute);
@@ -58,6 +62,15 @@ trait BaseIdentifier
         }
 
         return $value;
+    }
+
+    /**
+     * isBaseIdentifierEnabled allows for programmatic toggling
+     * @return bool
+     */
+    public function isBaseIdentifierEnabled()
+    {
+        return true;
     }
 
     /**
